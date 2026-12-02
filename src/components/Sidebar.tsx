@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Moon,
+  Palette,
   RotateCcw,
   Sun,
   Volume2,
@@ -23,15 +24,27 @@ import {
   parseISODate,
   timeToMinutes,
 } from '../utils/timeUtils';
+import {
+  CustomThemePreferences,
+  DEFAULT_DARK_ACCENT,
+  DEFAULT_DARK_BG,
+  DEFAULT_LIGHT_ACCENT,
+  DEFAULT_LIGHT_BG,
+  ModeThemeColors,
+  ThemeMode,
+} from '../utils/themeUtils';
 import { BrowserPermissionState } from '../utils/notificationUtils';
 import { QUICK_TEMPLATES } from '../data/initialBlocks';
 import { PWAInstallButton } from './PWAInstallButton';
+import { ColorWheelModal } from './ColorWheelModal';
 
 interface SidebarProps {
   weekStart: string;
   weekBlocks: TimeBlock[];
   visibleCategories: Record<CategoryId, boolean>;
   isDark: boolean;
+  themeMode: ThemeMode;
+  themePrefs: CustomThemePreferences;
   isMobileOpen: boolean;
   notificationsEnabled: boolean;
   soundEnabled: boolean;
@@ -42,7 +55,9 @@ interface SidebarProps {
   onToggleCategory: (category: CategoryId) => void;
   onShowAllCategories: () => void;
   onUseTemplate: (template: BlockTemplate) => void;
-  onToggleTheme: () => void;
+  onSetThemeMode: (mode: ThemeMode) => void;
+  onUpdateModeColors: (mode: ThemeMode, patch: Partial<ModeThemeColors>) => void;
+  onResetModeColors: (mode: ThemeMode) => void;
   onResetSampleData: () => void;
   onToggleNotifications: () => void;
   onToggleSound: () => void;
@@ -58,6 +73,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   weekBlocks,
   visibleCategories,
   isDark,
+  themeMode,
+  themePrefs,
   isMobileOpen,
   notificationsEnabled,
   soundEnabled,
@@ -68,7 +85,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCategory,
   onShowAllCategories,
   onUseTemplate,
-  onToggleTheme,
+  onSetThemeMode,
+  onUpdateModeColors,
+  onResetModeColors,
   onResetSampleData,
   onToggleNotifications,
   onToggleSound,
@@ -81,6 +100,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
     year: initialDate.getFullYear(),
     month: initialDate.getMonth(),
   });
+  const [isThemeCustomizerOpen, setIsThemeCustomizerOpen] = useState(false);
+
+  const activeModeColors = themePrefs[themeMode];
+  const defaultBgForMode = themeMode === 'dark' ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG;
+  const defaultAccentForMode = themeMode === 'dark' ? DEFAULT_DARK_ACCENT : DEFAULT_LIGHT_ACCENT;
+  const effectiveBgHex = activeModeColors.background || defaultBgForMode;
+  const effectiveAccentHex = activeModeColors.accent || defaultAccentForMode;
+  const hasAnyCustomColor = Boolean(
+    themePrefs.light.background ||
+      themePrefs.light.accent ||
+      themePrefs.dark.background ||
+      themePrefs.dark.accent
+  );
 
   // Compute category minutes for the current week
   const categoryMinutes = useMemo(() => {
@@ -428,24 +460,48 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Sidebar Bottom Utilities */}
-      <div className="p-4 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 font-label text-label-md"
-        >
-          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          <span>{isDark ? 'Modo claro' : 'Modo oscuro'}</span>
-        </button>
+      <div className="px-3 py-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-1.5">
+        <div className="flex items-center gap-1 min-w-0">
+          <button
+            type="button"
+            onClick={() => onSetThemeMode(isDark ? 'light' : 'dark')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 font-label text-label-md whitespace-nowrap"
+          >
+            {isDark ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
+            <span>{isDark ? 'Modo claro' : 'Modo oscuro'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsThemeCustomizerOpen(true)}
+            aria-expanded={isThemeCustomizerOpen}
+            title="Personalizar colores de modo claro y oscuro"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded transition-colors duration-100 font-label text-label-md whitespace-nowrap ${
+              isThemeCustomizerOpen || hasAnyCustomColor
+                ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface'
+                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
+            }`}
+          >
+            <Palette className="w-3.5 h-3.5 shrink-0" />
+            <span>Colores</span>
+            <span
+              aria-hidden="true"
+              className="w-2.5 h-2.5 rounded-xs border border-light-outline-variant dark:border-dark-outline-variant shrink-0"
+              style={{
+                background: `linear-gradient(135deg, ${effectiveBgHex} 50%, ${effectiveAccentHex} 50%)`,
+              }}
+            />
+          </button>
+        </div>
 
         <button
           type="button"
           onClick={onResetSampleData}
           title="Restablecer bloques de ejemplo"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 font-label text-label-md"
+          aria-label="Restablecer bloques de ejemplo"
+          className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Restablecer</span>
         </button>
       </div>
     </div>
@@ -471,6 +527,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </aside>
         </div>
       )}
+
+      {/* Interactive Color Wheel Customizer Modal */}
+      <ColorWheelModal
+        isOpen={isThemeCustomizerOpen}
+        themeMode={themeMode}
+        themePrefs={themePrefs}
+        onClose={() => setIsThemeCustomizerOpen(false)}
+        onSetThemeMode={onSetThemeMode}
+        onUpdateModeColors={onUpdateModeColors}
+        onResetModeColors={onResetModeColors}
+      />
     </>
   );
 };

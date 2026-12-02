@@ -1,7 +1,24 @@
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('cronoblockDesktop', {
   isDesktop: true,
   platform: process.platform,
-  version: '1.2.0',
+  version: '1.3.0',
+  versionCode: 3,
+  setWindowTheme: (payload) => {
+    if (!payload || typeof payload !== 'object') return;
+    ipcRenderer.send('cronoblock:set-window-theme', payload);
+  },
+  getAppInfo: () => ipcRenderer.invoke('cronoblock:get-app-info'),
+  checkForUpdate: (options) => ipcRenderer.invoke('cronoblock:check-update', options || {}),
+  installOtaUpdate: (payload) =>
+    ipcRenderer.invoke('cronoblock:install-ota-update', payload || {}),
+  onUpdateProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('cronoblock:update-progress', handler);
+    return () => {
+      ipcRenderer.removeListener('cronoblock:update-progress', handler);
+    };
+  },
 });

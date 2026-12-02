@@ -12,6 +12,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build-web-bundle:
+    name: Empaquetar actualización rápida (WebBundle)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Compilar WebBundle ligero para actualización en app
+        run: |
+          rm -rf public/CronoBlock.apk public/assets/aistudio
+          npm install --legacy-peer-deps
+          npm run build
+          rm -f dist/CronoBlock.apk
+          rm -rf dist/assets/aistudio
+          cp public/version.json dist/version.json
+          cd dist && zip -qry ../CronoBlock-WebBundle.zip .
+
+      - name: Subir CronoBlock-WebBundle.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: CronoBlock-WebBundle
+          path: |
+            CronoBlock-WebBundle.zip
+            public/version.json
+          retention-days: 30
+
   build-windows:
     name: Compilar Windows (.exe)
     runs-on: windows-latest
@@ -138,8 +170,8 @@ jobs:
 
   publish-release:
     name: Publicar descargas en Releases
-    needs: [build-windows, build-android, build-ios]
-    if: always() && (needs.build-windows.result == 'success' || needs.build-android.result == 'success' || needs.build-ios.result == 'success')
+    needs: [build-web-bundle, build-windows, build-android, build-ios]
+    if: always() && (needs.build-web-bundle.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success' || needs.build-ios.result == 'success')
     runs-on: ubuntu-latest
 
     steps:
@@ -151,19 +183,20 @@ jobs:
 
       - name: Preparar archivos para Release
         run: |
-          find release-assets -mindepth 2 -type f \( -name "*.exe" -o -name "*.apk" -o -name "*.ipa" \) -exec mv -n {} release-assets/ \;
+          find release-assets -mindepth 2 -type f \( -name "*.exe" -o -name "*.apk" -o -name "*.ipa" -o -name "*.zip" -o -name "version.json" \) -exec mv -n {} release-assets/ \;
           find release-assets -mindepth 1 -type d -exec rm -rf {} +
           ls -lh release-assets
 
-      - name: Publicar Windows (.exe), Android (.apk) e iOS (.ipa) en Releases
+      - name: Publicar Windows (.exe), Android (.apk), iOS (.ipa) y WebBundle en Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: CronoBlock v1.2.0 — Windows, iOS y Android
+          name: CronoBlock v1.3.0 — Windows, iOS y Android
           make_latest: true
           body: |
             ## Descargar CronoBlock
             - **Windows (.exe):** descarga `CronoBlock-Setup.exe` (instalador) o `CronoBlock-Portable.exe` (sin instalar).
             - **iOS (iPhone / iPad):** descarga `CronoBlock.ipa` e instálalo con Sideloadly, AltStore o Xcode.
             - **Android (.apk):** descarga `CronoBlock.apk` y ábrelo en tu teléfono para instalar.
+            - **Actualización rápida en app:** `CronoBlock-WebBundle.zip` + `version.json` para actualizar al instante sin abrir el navegador.
           files: release-assets/*

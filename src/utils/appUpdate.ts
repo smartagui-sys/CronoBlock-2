@@ -1,11 +1,16 @@
 import { Capacitor } from '@capacitor/core';
 
-export const APP_VERSION = '1.2.0';
-export const APP_VERSION_CODE = 2;
+export const APP_VERSION = '1.3.0';
+export const APP_VERSION_CODE = 3;
 
-export const GITHUB_REPO_URL = 'https://github.com/santiagomartagui/CronoBlock';
+export const GITHUB_REPO_OWNER = 'santiagomartagui';
+export const GITHUB_REPO_NAME = 'CronoBlock';
+export const GITHUB_REPO_URL = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}`;
 export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases/latest`;
 export const GITHUB_ACTIONS_URL = `${GITHUB_REPO_URL}/actions`;
+
+const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/HEAD/public/version.json`;
+const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases/latest`;
 
 export const DOWNLOAD_LINKS = {
   windowsSetup: `${GITHUB_REPO_URL}/releases/latest/download/CronoBlock-Setup.exe`,
@@ -13,17 +18,31 @@ export const DOWNLOAD_LINKS = {
   iosIpa: `${GITHUB_REPO_URL}/releases/latest/download/CronoBlock.ipa`,
   androidApkRelease: `${GITHUB_REPO_URL}/releases/latest/download/CronoBlock.apk`,
   androidApkRepo: `${GITHUB_REPO_URL}/raw/HEAD/public/CronoBlock.apk`,
+  webBundleRelease: `${GITHUB_REPO_URL}/releases/latest/download/CronoBlock-WebBundle.zip`,
 } as const;
 
 const STORAGE_UPDATE_ORIGIN_KEY = 'cronoblock_update_origin_v1';
-const FALLBACK_SHARED_ORIGIN = 'https://ais-pre-7jrqtjwxuvdlamoe5vhtk6-579133493193.us-west1.run.app';
+const STORAGE_GITHUB_TOKEN_KEY = 'cronoblock_github_token_v1';
+
+export interface ActiveAppInfo {
+  version: string;
+  versionCode: number;
+  isOta?: boolean;
+}
 
 export interface RemoteVersionInfo {
   version: string;
   versionCode: number;
   releasedAt?: string;
   apkPath?: string;
+  bundleAsset?: string;
   notes?: string;
+}
+
+export interface UpdateProgressInfo {
+  stage: 'downloading' | 'extracting' | 'reloading';
+  percent: number;
+  detail: string;
 }
 
 export type UpdateCheckResult =
@@ -38,11 +57,15 @@ export type UpdateCheckResult =
       origin: string;
       remote: RemoteVersionInfo;
       apkUrl: string;
+      bundleUrl?: string;
+      installerUrl?: string;
+      canInstantUpdate?: boolean;
       checkedAt: string;
     }
   | {
-      status: 'auth-required';
+      status: 'private-repo';
       origin: string;
+      reason: string;
       checkedAt: string;
     }
   | {
@@ -51,6 +74,53 @@ export type UpdateCheckResult =
       errorMessage: string;
       checkedAt: string;
     };
+
+interface DesktopBridge {
+  isDesktop?: boolean;
+  version?: string;
+  versionCode?: number;
+  getAppInfo?: () => Promise<ActiveAppInfo>;
+  checkForUpdate?: (options?: {
+    customOrigin?: string;
+    githubToken?: string;
+  }) => Promise<UpdateCheckResult>;
+  installOtaUpdate?: (payload: {
+    bundleUrl?: string;
+    installerUrl?: string;
+    version: string;
+    versionCode: number;
+    githubToken?: string;
+  }) => Promise<{ ok: boolean; mode?: 'ota' | 'installer'; error?: string }>;
+  onUpdateProgress?: (cb: (progress: UpdateProgressInfo) => void) => () => void;
+}
+
+function getDesktopBridge(): DesktopBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as { cronoblockDesktop?: DesktopBridge }).cronoblockDesktop;
+}
+
+export function isDesktopApp(): boolean {
+  return Boolean(getDesktopBridge()?.isDesktop);
+}
+
+export async function getActiveAppVersionInfo(): Promise<ActiveAppInfo> {
+  const bridge = getDesktopBridge();
+  if (bridge?.getAppInfo) {
+    try {
+      const info = await bridge.getAppInfo();
+      if (info && typeof info.version === 'string') {
+        return info;
+      }
+    } catch {
+      // fallback to compiled constants
+    }
+  }
+  return {
+    version: APP_VERSION,
+    versionCode: APP_VERSION_CODE,
+    isOta: false,
+  };
+}
 
 export function normalizeOriginUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '');
@@ -61,60 +131,71 @@ export function normalizeOriginUrl(raw: string): string {
   return trimmed;
 }
 
-export function isDesktopApp(): boolean {
-  if (typeof window === 'undefined') return false;
-  const w = window as { cronoblockDesktop?: { isDesktop?: boolean } };
-  return Boolean(w.cronoblockDesktop?.isDesktop);
-}
-
-export function getDefaultUpdateOrigin(): string {
-  if (typeof window !== 'undefined' && !Capacitor.isNativePlatform() && !isDesktopApp()) {
-    return window.location.origin;
-  }
-  const injected =
-    typeof __CRONOBLOCK_APP_URL__ === 'string' ? __CRONOBLOCK_APP_URL__.trim() : '';
-  return normalizeOriginUrl(injected || FALLBACK_SHARED_ORIGIN);
-}
-
 export function getSavedUpdateOrigin(): string {
   try {
     const saved = localStorage.getItem(STORAGE_UPDATE_ORIGIN_KEY);
     if (saved) {
-      const normalized = normalizeOriginUrl(saved);
-      if (normalized) return normalized;
+      return normalizeOriginUrl(saved);
     }
   } catch {
     // ignore storage errors
   }
-  return getDefaultUpdateOrigin();
+  return '';
 }
 
 export function saveUpdateOrigin(origin: string): string {
   const normalized = normalizeOriginUrl(origin);
   try {
-    if (!normalized || normalized === getDefaultUpdateOrigin()) {
+    if (!normalized) {
       localStorage.removeItem(STORAGE_UPDATE_ORIGIN_KEY);
-      return getDefaultUpdateOrigin();
+      return '';
     }
     localStorage.setItem(STORAGE_UPDATE_ORIGIN_KEY, normalized);
     return normalized;
   } catch {
-    return normalized || getDefaultUpdateOrigin();
+    return normalized;
   }
 }
 
-export function clearSavedUpdateOrigin(): string {
+export function clearSavedUpdateOrigin(): void {
   try {
     localStorage.removeItem(STORAGE_UPDATE_ORIGIN_KEY);
   } catch {
-    // ignore storage errors
+    // ignore
   }
-  return getDefaultUpdateOrigin();
+}
+
+export function getSavedGithubToken(): string {
+  try {
+    return (localStorage.getItem(STORAGE_GITHUB_TOKEN_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function saveGithubToken(token: string): string {
+  const cleaned = token.trim();
+  try {
+    if (!cleaned) {
+      localStorage.removeItem(STORAGE_GITHUB_TOKEN_KEY);
+      return '';
+    }
+    localStorage.setItem(STORAGE_GITHUB_TOKEN_KEY, cleaned);
+    return cleaned;
+  } catch {
+    return cleaned;
+  }
 }
 
 function compareSemver(a: string, b: string): number {
-  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+  const pa = a
+    .replace(/^v/i, '')
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
+  const pb = b
+    .replace(/^v/i, '')
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
   const len = Math.max(pa.length, pb.length);
   for (let i = 0; i < len; i++) {
     const va = pa[i] ?? 0;
@@ -125,128 +206,300 @@ function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-function resolveApkUrl(origin: string, apkPath?: string): string {
-  const path = (apkPath || '/CronoBlock.apk').trim();
-  if (/^https?:\/\//i.test(path)) return path;
-  const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  return `${origin}${cleanPath}`;
-}
-
-export async function checkForAppUpdate(customOrigin?: string): Promise<UpdateCheckResult> {
-  const origin = normalizeOriginUrl(customOrigin || getSavedUpdateOrigin()) || getDefaultUpdateOrigin();
-  const checkedAt = new Date().toLocaleTimeString('es-ES', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
-  // Also check for PWA service worker update when running in web browser
-  if (
-    !Capacitor.isNativePlatform() &&
-    !isDesktopApp() &&
-    typeof navigator !== 'undefined' &&
-    'serviceWorker' in navigator
-  ) {
-    try {
-      const reg = await navigator.serviceWorker.getRegistration();
-      if (reg) {
-        await reg.update();
-      }
-    } catch {
-      // ignore SW check errors
-    }
-  }
-
+async function fetchJsonSafe(
+  url: string,
+  options: { credentials?: RequestCredentials; headers?: Record<string, string> } = {}
+): Promise<{ ok: boolean; status: number; authWall: boolean; data: unknown }> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 7500);
-
   try {
-    const isSameWebOrigin =
-      typeof window !== 'undefined' &&
-      !Capacitor.isNativePlatform() &&
-      !isDesktopApp() &&
-      origin === window.location.origin;
-
-    const response = await fetch(`${origin}/version.json?t=${Date.now()}`, {
+    const response = await fetch(url, {
       cache: 'no-store',
-      credentials: isSameWebOrigin ? 'include' : 'omit',
+      credentials: options.credentials ?? 'omit',
+      headers: options.headers,
       signal: controller.signal,
     });
-
     const contentType = response.headers.get('content-type') || '';
     const rawText = await response.text();
-
     if (
       contentType.includes('text/html') ||
       rawText.trim().startsWith('<!') ||
       rawText.includes('Cookie check')
     ) {
-      return {
-        status: 'auth-required',
-        origin,
-        checkedAt,
-      };
+      return { ok: false, status: response.status, authWall: true, data: null };
     }
-
     if (!response.ok) {
+      return { ok: false, status: response.status, authWall: false, data: null };
+    }
+    return { ok: true, status: response.status, authWall: false, data: JSON.parse(rawText) };
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+let inflightDefaultCheck: Promise<UpdateCheckResult> | null = null;
+
+export async function checkForAppUpdate(customOriginOverride?: string): Promise<UpdateCheckResult> {
+  if (customOriginOverride === undefined && inflightDefaultCheck) {
+    return inflightDefaultCheck;
+  }
+
+  const runPromise = runCheckForAppUpdate(customOriginOverride);
+  if (customOriginOverride === undefined) {
+    inflightDefaultCheck = runPromise.finally(() => {
+      inflightDefaultCheck = null;
+    });
+    return inflightDefaultCheck;
+  }
+  return runPromise;
+}
+
+async function runCheckForAppUpdate(customOriginOverride?: string): Promise<UpdateCheckResult> {
+  const customOrigin = normalizeOriginUrl(customOriginOverride ?? getSavedUpdateOrigin());
+  const githubToken = getSavedGithubToken();
+  const checkedAt = new Date().toLocaleTimeString('es-ES', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  // 1. Windows Desktop (Electron): direct main-process check with zero CORS & instant OTA
+  const desktopBridge = getDesktopBridge();
+  if (desktopBridge?.isDesktop && desktopBridge.checkForUpdate) {
+    try {
+      return await desktopBridge.checkForUpdate({ customOrigin, githubToken });
+    } catch {
       return {
         status: 'error',
-        origin,
-        errorMessage: `El servidor respondió con estado ${response.status}.`,
+        origin: 'GitHub',
+        errorMessage: 'No se pudo consultar la actualización desde la app de escritorio.',
         checkedAt,
       };
     }
+  }
 
-    const parsed = JSON.parse(rawText) as Partial<RemoteVersionInfo>;
-    if (!parsed || typeof parsed.version !== 'string') {
-      return {
-        status: 'error',
-        origin,
-        errorMessage: 'El archivo de versión recibido no es válido.',
-        checkedAt,
-      };
+  // 2. Web / PWA: trigger instant Service Worker check + same-origin version.json
+  const isWebBrowser = !Capacitor.isNativePlatform() && !isDesktopApp();
+  if (isWebBrowser && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        await reg.update();
+        if (reg.waiting) {
+          return {
+            status: 'update-available',
+            origin: window.location.origin,
+            remote: {
+              version: APP_VERSION,
+              versionCode: APP_VERSION_CODE + 1,
+              notes: 'Nueva versión web lista para aplicar al instante.',
+            },
+            apkUrl: `${window.location.origin}/CronoBlock.apk`,
+            canInstantUpdate: true,
+            checkedAt,
+          };
+        }
+      }
+    } catch {
+      // continue to version.json check
+    }
+  }
+
+  try {
+    const activeInfo = await getActiveAppVersionInfo();
+    let remote: RemoteVersionInfo | null = null;
+    let originLabel = isWebBrowser && !customOrigin ? window.location.origin : GITHUB_REPO_URL;
+    let apkUrl: string = DOWNLOAD_LINKS.androidApkRelease;
+
+    // Optional explicit custom origin or same-origin web browser check
+    if (customOrigin || isWebBrowser) {
+      const targetOrigin = customOrigin || window.location.origin;
+      originLabel = targetOrigin;
+      const res = await fetchJsonSafe(`${targetOrigin}/version.json?t=${Date.now()}`, {
+        credentials: isWebBrowser && targetOrigin === window.location.origin ? 'include' : 'omit',
+      }).catch(() => null);
+
+      if (res?.ok && res.data && typeof (res.data as RemoteVersionInfo).version === 'string') {
+        const parsed = res.data as Partial<RemoteVersionInfo>;
+        remote = {
+          version: parsed.version!,
+          versionCode: typeof parsed.versionCode === 'number' ? parsed.versionCode : 1,
+          releasedAt: parsed.releasedAt,
+          apkPath: parsed.apkPath,
+          notes: parsed.notes,
+        };
+        apkUrl = `${targetOrigin}${parsed.apkPath || '/CronoBlock.apk'}`;
+      } else if (res?.authWall && customOrigin) {
+        return {
+          status: 'private-repo',
+          origin: targetOrigin,
+          reason:
+            'El origen configurado requiere iniciar sesión en navegador. Usa un origen público directo o GitHub.',
+          checkedAt,
+        };
+      }
     }
 
-    const remote: RemoteVersionInfo = {
-      version: parsed.version,
-      versionCode: typeof parsed.versionCode === 'number' ? parsed.versionCode : 1,
-      releasedAt: parsed.releasedAt,
-      apkPath: parsed.apkPath,
-      notes: parsed.notes,
-    };
+    // Native Android / iOS (or fallback if custom origin didn't resolve): direct GitHub check
+    if (!remote) {
+      originLabel = 'GitHub';
+      const ghHeaders: Record<string, string> = githubToken
+        ? { Authorization: `Bearer ${githubToken}` }
+        : {};
+
+      const [rawRes, releaseRes] = await Promise.all([
+        fetchJsonSafe(`${GITHUB_RAW_VERSION_URL}?t=${Date.now()}`, { headers: ghHeaders }).catch(
+          () => null
+        ),
+        fetchJsonSafe(GITHUB_RELEASES_API_URL, { headers: ghHeaders }).catch(() => null),
+      ]);
+
+      if (releaseRes?.ok && releaseRes.data) {
+        const releaseData = releaseRes.data as {
+          assets?: Array<{ name: string; browser_download_url: string; url: string }>;
+        };
+        const apkAsset = releaseData.assets?.find((a) => a.name === 'CronoBlock.apk');
+        if (apkAsset) {
+          apkUrl = apkAsset.browser_download_url;
+        }
+        const versionAsset = releaseData.assets?.find((a) => a.name === 'version.json');
+        if (versionAsset) {
+          const vRes = await fetchJsonSafe(
+            githubToken ? versionAsset.url : versionAsset.browser_download_url,
+            {
+              headers: {
+                ...ghHeaders,
+                Accept: 'application/octet-stream',
+              },
+            }
+          ).catch(() => null);
+          if (vRes?.ok && vRes.data && typeof (vRes.data as RemoteVersionInfo).version === 'string') {
+            const p = vRes.data as Partial<RemoteVersionInfo>;
+            remote = {
+              version: p.version!,
+              versionCode: typeof p.versionCode === 'number' ? p.versionCode : 1,
+              releasedAt: p.releasedAt,
+              apkPath: p.apkPath,
+              notes: p.notes,
+            };
+          }
+        }
+      }
+
+      if (!remote && rawRes?.ok && rawRes.data) {
+        const p = rawRes.data as Partial<RemoteVersionInfo>;
+        if (typeof p.version === 'string') {
+          remote = {
+            version: p.version,
+            versionCode: typeof p.versionCode === 'number' ? p.versionCode : 1,
+            releasedAt: p.releasedAt,
+            apkPath: p.apkPath,
+            notes: p.notes,
+          };
+        }
+      }
+
+      if (!remote) {
+        const isPrivateOrMissing =
+          rawRes?.status === 404 ||
+          rawRes?.status === 401 ||
+          rawRes?.status === 403 ||
+          releaseRes?.status === 404 ||
+          releaseRes?.status === 401 ||
+          releaseRes?.status === 403;
+
+        if (isPrivateOrMissing) {
+          return {
+            status: 'private-repo',
+            origin: GITHUB_REPO_URL,
+            reason: githubToken
+              ? 'El token configurado no tiene acceso al repositorio o aún no hay una publicación lista.'
+              : 'El repositorio está en privado en GitHub. Hazlo público o pega un token de solo lectura en configuración para actualizar directo aquí.',
+            checkedAt,
+          };
+        }
+
+        return {
+          status: 'error',
+          origin: originLabel,
+          errorMessage: 'No se pudo conectar con GitHub. Revisa tu conexión a internet.',
+          checkedAt,
+        };
+      }
+    }
 
     const hasNewerBuild =
-      remote.versionCode > APP_VERSION_CODE ||
-      compareSemver(remote.version, APP_VERSION) > 0;
+      remote.versionCode > activeInfo.versionCode ||
+      compareSemver(remote.version, activeInfo.version) > 0;
 
     if (hasNewerBuild) {
       return {
         status: 'update-available',
-        origin,
+        origin: originLabel,
         remote,
-        apkUrl: resolveApkUrl(origin, remote.apkPath),
+        apkUrl,
+        canInstantUpdate: isWebBrowser,
         checkedAt,
       };
     }
 
     return {
       status: 'up-to-date',
-      origin,
+      origin: originLabel,
       remote,
       checkedAt,
     };
-  } catch (err) {
-    const isAbort = err instanceof Error && err.name === 'AbortError';
+  } catch {
     return {
       status: 'error',
-      origin,
-      errorMessage: isAbort
-        ? 'Tiempo de espera agotado al conectar con el servidor.'
-        : 'No se pudo conectar con el servidor de actualizaciones.',
+      origin: 'GitHub',
+      errorMessage: 'No se pudo comprobar actualizaciones en este momento.',
       checkedAt,
     };
-  } finally {
-    window.clearTimeout(timeout);
   }
+}
+
+export async function applyInstantAppUpdate(
+  result: Extract<UpdateCheckResult, { status: 'update-available' }>,
+  onProgress?: (progress: UpdateProgressInfo) => void
+): Promise<{ ok: boolean; error?: string }> {
+  const desktopBridge = getDesktopBridge();
+  if (desktopBridge?.isDesktop && desktopBridge.installOtaUpdate) {
+    const unsubscribe = desktopBridge.onUpdateProgress?.((prog) => {
+      onProgress?.(prog);
+    });
+    try {
+      const outcome = await desktopBridge.installOtaUpdate({
+        bundleUrl: result.bundleUrl,
+        installerUrl: result.installerUrl,
+        version: result.remote.version,
+        versionCode: result.remote.versionCode,
+        githubToken: getSavedGithubToken(),
+      });
+      return outcome;
+    } finally {
+      unsubscribe?.();
+    }
+  }
+
+  // Web / PWA: activate new service worker immediately and reload in-app
+  if (!Capacitor.isNativePlatform() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    onProgress?.({ stage: 'downloading', percent: 50, detail: 'Aplicando versión web...' });
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+    } catch {
+      // ignore SW message errors
+    }
+    onProgress?.({ stage: 'reloading', percent: 100, detail: 'Recargando CronoBlock...' });
+    window.setTimeout(() => {
+      window.location.reload();
+    }, 250);
+    return { ok: true };
+  }
+
+  return { ok: false, error: 'Actualización instantánea no disponible en esta plataforma.' };
 }
 
 export async function downloadApkWithVerification(

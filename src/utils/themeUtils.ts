@@ -1,0 +1,434 @@
+export type ThemeMode = 'light' | 'dark';
+
+export interface ModeThemeColors {
+  background: string; // '' means default palette for that mode
+  accent: string; // '' means default accent for that mode
+}
+
+export interface CustomThemePreferences {
+  light: ModeThemeColors;
+  dark: ModeThemeColors;
+}
+
+export interface BackgroundPreset {
+  id: string;
+  label: string;
+  hex: string; // '' means default theme palette
+}
+
+export const DEFAULT_LIGHT_BG = '#F9F9FF';
+export const DEFAULT_DARK_BG = '#10131A';
+export const DEFAULT_LIGHT_ACCENT = '#0058BE';
+export const DEFAULT_DARK_ACCENT = '#ADC6FF';
+
+export const DEFAULT_THEME_PREFERENCES: CustomThemePreferences = {
+  light: { background: '', accent: '' },
+  dark: { background: '', accent: '' },
+};
+
+export const DARK_BG_PRESETS: BackgroundPreset[] = [
+  { id: 'default-dark', label: 'Predeterminado', hex: '' },
+  { id: 'obsidian', label: 'Obsidiana', hex: '#090B10' },
+  { id: 'midnight', label: 'Medianoche', hex: '#0D1526' },
+  { id: 'forest', label: 'Bosque', hex: '#0B1914' },
+  { id: 'slate', label: 'Pizarra', hex: '#18181B' },
+  { id: 'wine', label: 'Vino', hex: '#1E1118' },
+];
+
+export const LIGHT_BG_PRESETS: BackgroundPreset[] = [
+  { id: 'default-light', label: 'Predeterminado', hex: '' },
+  { id: 'cream', label: 'Crema', hex: '#FAF5EA' },
+  { id: 'sky', label: 'Cielo', hex: '#EEF4FF' },
+  { id: 'lavender', label: 'Lavanda', hex: '#F3EFFB' },
+  { id: 'sage', label: 'Salvia', hex: '#EEF7F2' },
+  { id: 'peach', label: 'Durazno', hex: '#FFF2EA' },
+];
+
+export const ACCENT_COLOR_PRESETS: BackgroundPreset[] = [
+  { id: 'default-accent', label: 'Predeterminado', hex: '' },
+  { id: 'blue', label: 'Azul', hex: '#4D8EFF' },
+  { id: 'emerald', label: 'Esmeralda', hex: '#10B981' },
+  { id: 'violet', label: 'Violeta', hex: '#A855F7' },
+  { id: 'amber', label: 'Ámbar', hex: '#F59E0B' },
+  { id: 'pink', label: 'Rosa', hex: '#EC4899' },
+  { id: 'cyan', label: 'Cian', hex: '#06B6D4' },
+  { id: 'coral', label: 'Coral', hex: '#F43F5E' },
+];
+
+export const WHEEL_PRESET_COLORS: string[] = [
+  '#FF0000',
+  '#FFFF00',
+  '#00FF00',
+  '#00D8FF',
+  '#0044FF',
+  '#CC00FF',
+  '#FF6600',
+  '#FFFFFF',
+];
+
+const OVERRIDDEN_THEME_VARS = [
+  '--color-light-background',
+  '--color-light-on-background',
+  '--color-light-surface',
+  '--color-light-surface-container-lowest',
+  '--color-light-surface-container-low',
+  '--color-light-surface-container',
+  '--color-light-surface-container-high',
+  '--color-light-surface-container-highest',
+  '--color-light-on-surface',
+  '--color-light-on-surface-variant',
+  '--color-light-outline',
+  '--color-light-outline-variant',
+  '--color-light-inverse-surface',
+  '--color-light-inverse-on-surface',
+  '--color-light-primary',
+  '--color-light-on-primary',
+  '--color-light-primary-container',
+  '--color-light-on-primary-container',
+  '--color-dark-background',
+  '--color-dark-on-background',
+  '--color-dark-surface',
+  '--color-dark-surface-container-lowest',
+  '--color-dark-surface-container-low',
+  '--color-dark-surface-container',
+  '--color-dark-surface-container-high',
+  '--color-dark-surface-container-highest',
+  '--color-dark-on-surface',
+  '--color-dark-on-surface-variant',
+  '--color-dark-outline',
+  '--color-dark-outline-variant',
+  '--color-dark-inverse-surface',
+  '--color-dark-inverse-on-surface',
+  '--color-dark-primary',
+  '--color-dark-on-primary',
+  '--color-dark-primary-container',
+  '--color-dark-on-primary-container',
+] as const;
+
+export interface RgbColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+export interface HsvColor {
+  h: number; // 0..360
+  s: number; // 0..1
+  v: number; // 0..1
+}
+
+export function normalizeHexColor(input: string): string {
+  const trimmed = input.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return `#${trimmed.toUpperCase()}`;
+  }
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return '';
+}
+
+export function hexToRgbValues(hex: string): RgbColor {
+  const normalized = normalizeHexColor(hex) || '#10131A';
+  return {
+    r: parseInt(normalized.slice(1, 3), 16),
+    g: parseInt(normalized.slice(3, 5), 16),
+    b: parseInt(normalized.slice(5, 7), 16),
+  };
+}
+
+export function rgbToHexString(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return (
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((n) => n.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase()
+  );
+}
+
+export function rgbToHsv(r: number, g: number, b: number): HsvColor {
+  const rn = Math.max(0, Math.min(255, r)) / 255;
+  const gn = Math.max(0, Math.min(255, g)) / 255;
+  const bn = Math.max(0, Math.min(255, b)) / 255;
+
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const delta = max - min;
+
+  let h = 0;
+  if (delta !== 0) {
+    if (max === rn) {
+      h = 60 * (((gn - bn) / delta) % 6);
+    } else if (max === gn) {
+      h = 60 * ((bn - rn) / delta + 2);
+    } else {
+      h = 60 * ((rn - gn) / delta + 4);
+    }
+  }
+  if (h < 0) h += 360;
+
+  const s = max === 0 ? 0 : delta / max;
+  const v = max;
+  return { h, s, v };
+}
+
+export function hsvToRgb(h: number, s: number, v: number): RgbColor {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(1, s));
+  const val = Math.max(0, Math.min(1, v));
+
+  const c = val * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = val - c;
+
+  let rp = 0;
+  let gp = 0;
+  let bp = 0;
+
+  if (hue < 60) {
+    rp = c;
+    gp = x;
+  } else if (hue < 120) {
+    rp = x;
+    gp = c;
+  } else if (hue < 180) {
+    gp = c;
+    bp = x;
+  } else if (hue < 240) {
+    gp = x;
+    bp = c;
+  } else if (hue < 300) {
+    rp = x;
+    bp = c;
+  } else {
+    rp = c;
+    bp = x;
+  }
+
+  return {
+    r: Math.round((rp + m) * 255),
+    g: Math.round((gp + m) * 255),
+    b: Math.round((bp + m) * 255),
+  };
+}
+
+export function hexToHsv(hex: string): HsvColor {
+  const { r, g, b } = hexToRgbValues(hex);
+  return rgbToHsv(r, g, b);
+}
+
+export function hsvToHex(h: number, s: number, v: number): string {
+  const { r, g, b } = hsvToRgb(h, s, v);
+  return rgbToHexString(r, g, b);
+}
+
+function hexToRgb(hex: string): RgbColor | null {
+  const normalized = normalizeHexColor(hex);
+  if (!normalized) return null;
+  return {
+    r: parseInt(normalized.slice(1, 3), 16),
+    g: parseInt(normalized.slice(3, 5), 16),
+    b: parseInt(normalized.slice(5, 7), 16),
+  };
+}
+
+function rgbToHex({ r, g, b }: RgbColor): string {
+  return rgbToHexString(r, g, b);
+}
+
+export function mixHexColors(hexA: string, hexB: string, ratioB: number): string {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  if (!a || !b) return hexA;
+  const t = Math.max(0, Math.min(1, ratioB));
+  return rgbToHex({
+    r: a.r + (b.r - a.r) * t,
+    g: a.g + (b.g - a.g) * t,
+    b: a.b + (b.b - a.b) * t,
+  });
+}
+
+function srgbChannelToLinear(value: number): number {
+  const s = value / 255;
+  return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+
+export function getRelativeLuminance(hex: string): number {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0;
+  return (
+    0.2126 * srgbChannelToLinear(rgb.r) +
+    0.7152 * srgbChannelToLinear(rgb.g) +
+    0.0722 * srgbChannelToLinear(rgb.b)
+  );
+}
+
+export function getContrastRatio(hexA: string, hexB: string): number {
+  const l1 = getRelativeLuminance(hexA);
+  const l2 = getRelativeLuminance(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function isDarkBackgroundHex(hex: string): boolean {
+  const normalized = normalizeHexColor(hex);
+  if (!normalized) return true;
+  return getRelativeLuminance(normalized) < 0.18;
+}
+
+function ensureAccessibleAccent(accentHex: string, surfaceHex: string, isDarkSurface: boolean): string {
+  if (getContrastRatio(accentHex, surfaceHex) >= 4.2) {
+    return accentHex;
+  }
+  const target = isDarkSurface ? '#FFFFFF' : '#070B14';
+  for (let step = 1; step <= 10; step++) {
+    const candidate = mixHexColors(accentHex, target, step * 0.08);
+    if (getContrastRatio(candidate, surfaceHex) >= 4.5) {
+      return candidate;
+    }
+  }
+  return mixHexColors(accentHex, target, 0.85);
+}
+
+function updateThemeMetaColor(hex: string) {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute('content', hex);
+  }
+}
+
+function syncDesktopWindowTheme(backgroundColor: string, isDark: boolean) {
+  if (typeof window === 'undefined') return;
+  const desktop = (
+    window as {
+      cronoblockDesktop?: {
+        setWindowTheme?: (payload: { backgroundColor: string; isDark: boolean }) => void;
+      };
+    }
+  ).cronoblockDesktop;
+  desktop?.setWindowTheme?.({ backgroundColor, isDark });
+}
+
+export function sanitizeThemePreferences(raw: unknown): CustomThemePreferences {
+  const fallback: CustomThemePreferences = {
+    light: { background: '', accent: '' },
+    dark: { background: '', accent: '' },
+  };
+  if (!raw || typeof raw !== 'object') return fallback;
+  const obj = raw as Record<string, unknown>;
+
+  const parseMode = (entry: unknown): ModeThemeColors => {
+    if (!entry || typeof entry !== 'object') return { background: '', accent: '' };
+    const m = entry as Record<string, unknown>;
+    return {
+      background: typeof m.background === 'string' ? normalizeHexColor(m.background) : '',
+      accent: typeof m.accent === 'string' ? normalizeHexColor(m.accent) : '',
+    };
+  };
+
+  return {
+    light: parseMode(obj.light),
+    dark: parseMode(obj.dark),
+  };
+}
+
+export function applyThemePreferences(
+  mode: ThemeMode,
+  preferences: CustomThemePreferences
+): boolean {
+  const rootStyle = document.documentElement.style;
+  const modePrefs = preferences[mode];
+  const customBg = normalizeHexColor(modePrefs.background);
+  const customAccent = normalizeHexColor(modePrefs.accent);
+
+  if (!customBg && !customAccent) {
+    for (const varName of OVERRIDDEN_THEME_VARS) {
+      rootStyle.removeProperty(varName);
+    }
+    const defaultIsDark = mode === 'dark';
+    const defaultBg = defaultIsDark ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG;
+    updateThemeMetaColor(defaultBg);
+    syncDesktopWindowTheme(defaultBg, defaultIsDark);
+    return defaultIsDark;
+  }
+
+  const surface = customBg || (mode === 'dark' ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG);
+  const isDarkSurface = isDarkBackgroundHex(surface);
+
+  const containerLowest = isDarkSurface
+    ? mixHexColors(surface, '#000000', 0.25)
+    : mixHexColors(surface, '#FFFFFF', 0.65);
+  const containerLow = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.045)
+    : mixHexColors(surface, '#000000', 0.035);
+  const containerDefault = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.075)
+    : mixHexColors(surface, '#000000', 0.065);
+  const containerHigh = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.115)
+    : mixHexColors(surface, '#000000', 0.095);
+  const containerHighest = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.16)
+    : mixHexColors(surface, '#000000', 0.13);
+
+  const onSurface = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.92)
+    : mixHexColors(surface, '#0B0E15', 0.92);
+  const onSurfaceVariant = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.72)
+    : mixHexColors(surface, '#0B0E15', 0.72);
+  const outline = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.5)
+    : mixHexColors(surface, '#0B0E15', 0.5);
+  const outlineVariant = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.2)
+    : mixHexColors(surface, '#0B0E15', 0.18);
+
+  const inverseSurface = isDarkSurface
+    ? mixHexColors(surface, '#FFFFFF', 0.9)
+    : mixHexColors(surface, '#0B0E15', 0.88);
+  const inverseOnSurface = isDarkSurface ? '#11141C' : '#F6F7FC';
+
+  const baseAccent = customAccent || (isDarkSurface ? DEFAULT_DARK_ACCENT : DEFAULT_LIGHT_ACCENT);
+  const primary = ensureAccessibleAccent(baseAccent, containerLow, isDarkSurface);
+  const onPrimary = isDarkBackgroundHex(primary) ? '#FFFFFF' : '#0B1324';
+  const primaryContainer = customAccent || (isDarkSurface ? '#4D8EFF' : '#2170E4');
+  const onPrimaryContainer = isDarkBackgroundHex(primaryContainer) ? '#FFFFFF' : '#001C46';
+
+  const sharedPalette: Record<string, string> = {
+    background: surface,
+    'on-background': onSurface,
+    surface,
+    'surface-container-lowest': containerLowest,
+    'surface-container-low': containerLow,
+    'surface-container': containerDefault,
+    'surface-container-high': containerHigh,
+    'surface-container-highest': containerHighest,
+    'on-surface': onSurface,
+    'on-surface-variant': onSurfaceVariant,
+    outline,
+    'outline-variant': outlineVariant,
+    'inverse-surface': inverseSurface,
+    'inverse-on-surface': inverseOnSurface,
+    primary,
+    'on-primary': onPrimary,
+    'primary-container': primaryContainer,
+    'on-primary-container': onPrimaryContainer,
+  };
+
+  for (const [token, value] of Object.entries(sharedPalette)) {
+    rootStyle.setProperty(`--color-light-${token}`, value);
+    rootStyle.setProperty(`--color-dark-${token}`, value);
+  }
+
+  updateThemeMetaColor(surface);
+  syncDesktopWindowTheme(surface, isDarkSurface);
+  return isDarkSurface;
+}

@@ -1,7 +1,8 @@
 {
-  "version": "1.2.0",
-  "versionCode": 2,
-  "releasedAt": "2026-12-01",
+  "version": "1.3.0",
+  "versionCode": 3,
+  "releasedAt": "2026-12-02",
   "apkPath": "/CronoBlock.apk",
-  "notes": "Personalización de bloques (colores, estilos, iconos, subtareas, repetición y duplicación) y botón integrado para buscar actualizaciones."
+  "bundleAsset": "CronoBlock-WebBundle.zip",
+  "notes": "Colores personalizables con rueda cromática para modo claro/oscuro y actualizaciones rápidas en tiempo real dentro de la app."
 }

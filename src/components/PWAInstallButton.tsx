@@ -15,10 +15,15 @@ import {
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   APP_VERSION,
+  APP_VERSION_CODE,
+  ActiveAppInfo,
   DOWNLOAD_LINKS,
   GITHUB_ACTIONS_URL,
   GITHUB_RELEASES_URL,
+  UpdateCheckResult,
+  checkForAppUpdate,
   downloadApkWithVerification,
+  getActiveAppVersionInfo,
   isDesktopApp,
 } from '../utils/appUpdate';
 import { UpdateModal } from './UpdateModal';
@@ -35,11 +40,55 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
   const [downloadingApk, setDownloadingApk] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [activeInfo, setActiveInfo] = useState<ActiveAppInfo>({
+    version: APP_VERSION,
+    versionCode: APP_VERSION_CODE,
+  });
+  const [availableUpdate, setAvailableUpdate] = useState<
+    Extract<UpdateCheckResult, { status: 'update-available' }> | null
+  >(null);
 
   const isNativeMobile = Capacitor.isNativePlatform();
   const isNativeIOS = isNativeMobile && Capacitor.getPlatform() === 'ios';
   const isWindowsDesktop = isDesktopApp();
   const isInstalledClient = isNativeMobile || isWindowsDesktop;
+
+  // Real-time background update polling (on open, focus, and every 5 minutes)
+  useEffect(() => {
+    let cancelled = false;
+
+    const runSilentCheck = async () => {
+      const [info, res] = await Promise.all([
+        getActiveAppVersionInfo(),
+        checkForAppUpdate(),
+      ]);
+      if (cancelled) return;
+      setActiveInfo(info);
+      setAvailableUpdate(res.status === 'update-available' ? res : null);
+    };
+
+    const initialTimer = window.setTimeout(() => {
+      void runSilentCheck();
+    }, 2000);
+
+    const interval = window.setInterval(() => {
+      void runSilentCheck();
+    }, 5 * 60 * 1000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runSilentCheck();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initialTimer);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     if (!downloadSuccess) return;
@@ -67,13 +116,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
     setDownloadingApk(false);
   };
 
-  // Inside installed Android APK, iOS IPA, or Windows EXE: show "Buscar actualizaciones"
+  // Inside installed Android APK, iOS IPA, or Windows EXE: show real-time update trigger
   if (isInstalledClient) {
     const installedLabel = isWindowsDesktop
-      ? `Windows v${APP_VERSION} instalada`
+      ? `Windows v${activeInfo.version} instalada`
       : isNativeIOS
-      ? `iOS v${APP_VERSION} instalada`
-      : `APK v${APP_VERSION} instalada`;
+      ? `iOS v${activeInfo.version} instalada`
+      : `APK v${activeInfo.version} instalada`;
+
+    const hasReadyUpdate = Boolean(availableUpdate);
 
     return (
       <>
@@ -81,12 +132,18 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           <button
             type="button"
             onClick={() => setShowUpdateModal(true)}
-            className={`inline-flex items-center justify-center gap-2 rounded border border-light-primary/50 dark:border-dark-primary/50 bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary hover:bg-light-primary/18 dark:hover:bg-dark-primary/25 transition-colors duration-100 font-label whitespace-nowrap shrink-0 ${
-              compact ? 'px-2.5 h-8 text-label-md' : 'w-full px-3 py-2 text-label-md'
-            }`}
+            className={`inline-flex items-center justify-center gap-2 rounded border transition-colors duration-100 font-label whitespace-nowrap shrink-0 ${
+              hasReadyUpdate
+                ? 'border-light-primary dark:border-dark-primary bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90'
+                : 'border-light-primary/50 dark:border-dark-primary/50 bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary hover:bg-light-primary/18 dark:hover:bg-dark-primary/25'
+            } ${compact ? 'px-2.5 h-8 text-label-md' : 'w-full px-3 py-2 text-label-md'}`}
           >
             <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-            <span>Buscar actualizaciones</span>
+            <span>
+              {hasReadyUpdate
+                ? `Actualizar a v${availableUpdate!.remote.version}`
+                : 'Buscar actualizaciones'}
+            </span>
           </button>
 
           {!compact && (
@@ -96,7 +153,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           )}
         </div>
 
-        <UpdateModal isOpen={showUpdateModal} onClose={() => setShowUpdateModal(false)} />
+        <UpdateModal
+          isOpen={showUpdateModal}
+          onClose={() => setShowUpdateModal(false)}
+          onUpdateDetected={(res) => {
+            setAvailableUpdate(res.status === 'update-available' ? res : null);
+          }}
+        />
       </>
     );
   }
@@ -493,7 +556,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           className="inline-flex items-center justify-center gap-2 w-full px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 font-body text-body-sm whitespace-nowrap shrink-0"
         >
           <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-          <span>Buscar actualizaciones (v{APP_VERSION})</span>
+          <span>
+            {availableUpdate
+              ? `Actualizar a v${availableUpdate.remote.version}`
+              : `Buscar actualizaciones (v${activeInfo.version})`}
+          </span>
         </button>
 
         {isInstallable && !isInstalled && (
@@ -510,7 +577,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
 
       {iosGuideModal}
       {windowsGuideModal}
-      <UpdateModal isOpen={showUpdateModal} onClose={() => setShowUpdateModal(false)} />
+      <UpdateModal
+        isOpen={showUpdateModal}
+        onClose={() => setShowUpdateModal(false)}
+        onUpdateDetected={(res) => {
+          setAvailableUpdate(res.status === 'update-available' ? res : null);
+        }}
+      />
     </>
   );
 };

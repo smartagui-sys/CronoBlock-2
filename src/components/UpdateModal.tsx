@@ -7,7 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
-  ExternalLink,
+  KeyRound,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -17,97 +17,147 @@ import {
 import {
   APP_VERSION,
   APP_VERSION_CODE,
+  ActiveAppInfo,
   DOWNLOAD_LINKS,
-  GITHUB_RELEASES_URL,
   UpdateCheckResult,
+  UpdateProgressInfo,
+  applyInstantAppUpdate,
   checkForAppUpdate,
   clearSavedUpdateOrigin,
   downloadApkWithVerification,
-  getDefaultUpdateOrigin,
+  getActiveAppVersionInfo,
+  getSavedGithubToken,
   getSavedUpdateOrigin,
   isDesktopApp,
+  saveGithubToken,
   saveUpdateOrigin,
 } from '../utils/appUpdate';
 
 interface UpdateModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onUpdateDetected?: (result: UpdateCheckResult) => void;
 }
 
-export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => {
+export const UpdateModal: React.FC<UpdateModalProps> = ({
+  isOpen,
+  onClose,
+  onUpdateDetected,
+}) => {
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<UpdateCheckResult | null>(null);
-  const [downloadingApk, setDownloadingApk] = useState(false);
-  const [downloadNote, setDownloadNote] = useState<string | null>(null);
+  const [activeInfo, setActiveInfo] = useState<ActiveAppInfo>({
+    version: APP_VERSION,
+    versionCode: APP_VERSION_CODE,
+  });
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [otaProgress, setOtaProgress] = useState<UpdateProgressInfo | null>(null);
+  const [installError, setInstallError] = useState<string | null>(null);
   const [showSourceConfig, setShowSourceConfig] = useState(false);
   const [originInput, setOriginInput] = useState<string>(() => getSavedUpdateOrigin());
+  const [tokenInput, setTokenInput] = useState<string>(() => getSavedGithubToken());
 
-  const runCheck = useCallback(async (overrideOrigin?: string) => {
-    setChecking(true);
-    setDownloadNote(null);
-    const res = await checkForAppUpdate(overrideOrigin);
-    setResult(res);
-    setChecking(false);
-  }, []);
+  const runCheck = useCallback(
+    async (overrideOrigin?: string) => {
+      setChecking(true);
+      setInstallError(null);
+      setOtaProgress(null);
+      const [info, res] = await Promise.all([
+        getActiveAppVersionInfo(),
+        checkForAppUpdate(overrideOrigin),
+      ]);
+      setActiveInfo(info);
+      setResult(res);
+      onUpdateDetected?.(res);
+      if (res.status === 'private-repo') {
+        setShowSourceConfig(true);
+      }
+      setChecking(false);
+    },
+    [onUpdateDetected]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
     setOriginInput(getSavedUpdateOrigin());
+    setTokenInput(getSavedGithubToken());
     void runCheck();
   }, [isOpen, runCheck]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !installingUpdate) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, installingUpdate, onClose]);
 
   if (!isOpen) return null;
 
   const isNativeIOS = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
   const isWindowsDesktop = isDesktopApp();
-  const hideApkDownload = isNativeIOS || isWindowsDesktop;
-  const activeOrigin = result?.origin || getSavedUpdateOrigin();
 
-  const handleDownloadNewApk = async () => {
-    if (result?.status !== 'update-available' || downloadingApk) return;
-    setDownloadingApk(true);
-    setDownloadNote(null);
+  const handleInstantUpdate = async () => {
+    if (result?.status !== 'update-available' || installingUpdate) return;
+    setInstallingUpdate(true);
+    setInstallError(null);
+    setOtaProgress({ stage: 'downloading', percent: 8, detail: 'Preparando actualización...' });
 
-    const outcome = await downloadApkWithVerification(
-      result.apkUrl,
-      `CronoBlock-v${result.remote.version}.apk`
-    );
-
-    if (!outcome.ok) {
-      setDownloadNote(
-        'Para completar la descarga e instalación en Android, abre CronoBlock en Chrome con el botón inferior.'
-      );
+    if (result.canInstantUpdate) {
+      const outcome = await applyInstantAppUpdate(result, (prog) => {
+        setOtaProgress(prog);
+      });
+      if (!outcome.ok) {
+        setInstallError(outcome.error || 'No se pudo aplicar la actualización automáticamente.');
+        setOtaProgress(null);
+      }
+      setInstallingUpdate(false);
+      return;
     }
-    setDownloadingApk(false);
+
+    if (!isWindowsDesktop && !isNativeIOS) {
+      setOtaProgress({ stage: 'downloading', percent: 45, detail: 'Descargando APK...' });
+      const outcome = await downloadApkWithVerification(
+        result.apkUrl,
+        `CronoBlock-v${result.remote.version}.apk`
+      );
+      if (outcome.ok) {
+        setOtaProgress({
+          stage: 'reloading',
+          percent: 100,
+          detail: 'APK descargado. Ábrelo desde tus descargas para finalizar.',
+        });
+      } else {
+        setInstallError('No se pudo descargar el APK desde la app. Revisa tu conexión.');
+        setOtaProgress(null);
+      }
+      setInstallingUpdate(false);
+    }
   };
 
-  const handleSaveOrigin = (e: React.FormEvent) => {
+  const handleSaveConfig = (e: React.FormEvent) => {
     e.preventDefault();
-    const saved = saveUpdateOrigin(originInput);
-    setOriginInput(saved);
-    void runCheck(saved);
+    const savedOrigin = saveUpdateOrigin(originInput);
+    const savedToken = saveGithubToken(tokenInput);
+    setOriginInput(savedOrigin);
+    setTokenInput(savedToken);
+    void runCheck(savedOrigin);
   };
 
-  const handleResetOrigin = () => {
-    const def = clearSavedUpdateOrigin();
-    setOriginInput(def);
-    void runCheck(def);
+  const handleResetConfig = () => {
+    clearSavedUpdateOrigin();
+    saveGithubToken('');
+    setOriginInput('');
+    setTokenInput('');
+    void runCheck('');
   };
 
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/55 backdrop-blur-[2px]"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !installingUpdate) onClose();
       }}
     >
       <section
@@ -126,21 +176,22 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
               Actualizaciones de CronoBlock
             </h2>
             <p className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-              Versión instalada: v{APP_VERSION} · Compilación {APP_VERSION_CODE}
+              Versión instalada: v{activeInfo.version} · Compilación {activeInfo.versionCode}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
+            disabled={installingUpdate}
             aria-label="Cerrar ventana de actualizaciones"
-            className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest transition-colors duration-100"
+            className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest disabled:opacity-45 transition-colors duration-100"
           >
             <X className="w-4 h-4" />
           </button>
         </header>
 
         {/* Body */}
-        <div className="px-5 py-4 flex flex-col gap-4">
+        <div className="px-5 py-4 flex flex-col gap-4 max-h-[75vh] overflow-y-auto">
           {/* Status Panel */}
           <div className="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-4 flex flex-col gap-3">
             {checking && (
@@ -149,7 +200,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
                 <div className="min-w-0">
                   <p className="font-title text-title-sm">Buscando actualizaciones...</p>
                   <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Consultando la última compilación disponible.
+                    Comprobando en tiempo real desde la aplicación.
                   </p>
                 </div>
               </div>
@@ -165,7 +216,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
                   </p>
                   {result.remote.notes && (
                     <p className="font-body text-[12px] text-light-outline dark:text-dark-outline mt-2 pt-2 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
-                      Novedades de esta versión: {result.remote.notes}
+                      Novedades: {result.remote.notes}
                     </p>
                   )}
                   <p className="font-mono text-[11px] tabular-nums text-light-outline dark:text-dark-outline mt-2">
@@ -195,33 +246,42 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
                   </div>
                 </div>
 
+                {otaProgress && (
+                  <div className="flex flex-col gap-1.5 pt-1">
+                    <div className="flex items-center justify-between font-mono text-[11px] tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      <span>{otaProgress.detail}</span>
+                      <span>{otaProgress.percent}%</span>
+                    </div>
+                    <div className="h-2 w-full rounded-sm overflow-hidden bg-light-surface-container-highest dark:bg-dark-surface-container-highest">
+                      <div
+                        className="h-full bg-light-primary dark:bg-dark-primary transition-all duration-150"
+                        style={{ width: `${otaProgress.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {!hideApkDownload && (
+                  {!isNativeIOS && (
                     <button
                       type="button"
-                      onClick={() => void handleDownloadNewApk()}
-                      disabled={downloadingApk}
-                      className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 disabled:opacity-60 font-label text-label-md transition-opacity"
+                      onClick={() => void handleInstantUpdate()}
+                      disabled={installingUpdate}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 disabled:opacity-60 font-label text-label-md transition-opacity"
                     >
-                      {downloadingApk ? (
+                      {installingUpdate ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <Download className="w-4 h-4" />
                       )}
-                      <span>{downloadingApk ? 'Descargando APK...' : 'Descargar APK'}</span>
+                      <span>
+                        {installingUpdate
+                          ? 'Actualizando...'
+                          : result.canInstantUpdate
+                          ? 'Actualizar ahora'
+                          : 'Descargar e instalar APK'}
+                      </span>
                     </button>
-                  )}
-
-                  {isWindowsDesktop && (
-                    <a
-                      href={DOWNLOAD_LINKS.windowsSetup}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
-                    >
-                      <Download className="w-4 h-4" />
-                      <span>Descargar Windows (.exe)</span>
-                    </a>
                   )}
 
                   {isNativeIOS && (
@@ -229,88 +289,48 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
                       href={DOWNLOAD_LINKS.iosIpa}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
                     >
                       <Download className="w-4 h-4" />
-                      <span>Descargar .ipa</span>
+                      <span>Descargar nueva versión (.ipa)</span>
                     </a>
                   )}
-
-                  <a
-                    href={hideApkDownload ? GITHUB_RELEASES_URL : result.origin}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>
-                      {hideApkDownload ? 'Ver Releases' : 'Abrir en Chrome'}
-                    </span>
-                  </a>
                 </div>
 
-                {downloadNote && (
-                  <p className="font-body text-[12px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {downloadNote}
+                {installError && (
+                  <p className="font-body text-[12px] text-light-error dark:text-dark-error">
+                    {installError}
                   </p>
                 )}
               </div>
             )}
 
-            {!checking && result?.status === 'auth-required' && (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 shrink-0 text-category-leisure mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-title text-title-sm">Verificación en navegador requerida</p>
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                      El servidor requiere tu sesión de navegador para comprobar o descargar el nuevo APK. Abre CronoBlock en Chrome para verificar e instalar la versión más reciente.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={result.origin}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Abrir en Chrome para actualizar</span>
-                  </a>
+            {!checking && result?.status === 'private-repo' && (
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 shrink-0 text-category-leisure mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-title text-title-sm">Acceso de repositorio requerido</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 leading-snug">
+                    {result.reason}
+                  </p>
                 </div>
               </div>
             )}
 
             {!checking && result?.status === 'error' && (
-              <div className="flex flex-col gap-3">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="w-5 h-5 shrink-0 text-light-error dark:text-dark-error mt-0.5" />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-title text-title-sm">No se pudo verificar</p>
-                    <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                      {result.errorMessage} Puedes abrir la página de descarga en Chrome o reintentar.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={result.origin}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md transition-colors"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Abrir en Chrome</span>
-                  </a>
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 shrink-0 text-light-error dark:text-dark-error mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-title text-title-sm">No se pudo verificar</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                    {result.errorMessage}
+                  </p>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Optional Source URL Configuration */}
+          {/* In-App Source & Token Configuration */}
           <div className="border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 pt-2.5">
             <button
               type="button"
@@ -326,27 +346,50 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
             </button>
 
             {showSourceConfig && (
-              <form onSubmit={handleSaveOrigin} className="mt-2 flex flex-col gap-2">
-                <input
-                  type="url"
-                  value={originInput}
-                  onChange={(e) => setOriginInput(e.target.value)}
-                  placeholder={getDefaultUpdateOrigin()}
-                  aria-label="URL del servidor de actualizaciones"
-                  className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-mono text-[12px] text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
-                />
-                <div className="flex items-center justify-between gap-2">
+              <form onSubmit={handleSaveConfig} className="mt-2.5 flex flex-col gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <label className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Token de GitHub (solo si tu repositorio es privado)
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline pointer-events-none" />
+                    <input
+                      type="password"
+                      value={tokenInput}
+                      onChange={(e) => setTokenInput(e.target.value)}
+                      placeholder="github_pat_... (opcional si el repo es público)"
+                      aria-label="Token de acceso de GitHub"
+                      className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant pl-8 pr-3 py-1.5 font-mono text-[12px] text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    URL personalizada (opcional)
+                  </label>
+                  <input
+                    type="url"
+                    value={originInput}
+                    onChange={(e) => setOriginInput(e.target.value)}
+                    placeholder="https://... (dejar vacío para usar GitHub)"
+                    aria-label="URL personalizada de actualizaciones"
+                    className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-1.5 font-mono text-[12px] text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
                   <button
                     type="button"
-                    onClick={handleResetOrigin}
+                    onClick={handleResetConfig}
                     className="inline-flex items-center gap-1 font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
                   >
                     <RotateCcw className="w-3 h-3" />
-                    <span>Usar origen predeterminado</span>
+                    <span>Restablecer</span>
                   </button>
                   <button
                     type="submit"
-                    className="px-3 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-[11px]"
+                    className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-[11px]"
                   >
                     Guardar y comprobar
                   </button>
@@ -358,28 +401,23 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
 
         {/* Footer */}
         <footer className="flex items-center justify-between gap-2 px-5 py-3.5 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
-          <a
-            href={activeOrigin}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Web de CronoBlock</span>
-          </a>
+          <span className="font-body text-[11px] text-light-outline dark:text-dark-outline">
+            Comprobación automática activa
+          </span>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md"
+              disabled={installingUpdate}
+              className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest disabled:opacity-45 font-label text-label-md"
             >
               Cerrar
             </button>
             <button
               type="button"
               onClick={() => void runCheck()}
-              disabled={checking}
+              disabled={checking || installingUpdate}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 disabled:opacity-60 font-label text-label-md"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />

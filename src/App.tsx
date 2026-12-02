@@ -38,9 +38,20 @@ import { AgendaView } from './components/AgendaView';
 import { SummaryView } from './components/SummaryView';
 import { BlockModal } from './components/BlockModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import {
+  CustomThemePreferences,
+  DEFAULT_THEME_PREFERENCES,
+  ModeThemeColors,
+  ThemeMode,
+  applyThemePreferences,
+  normalizeHexColor,
+  sanitizeThemePreferences,
+} from './utils/themeUtils';
 
 const STORAGE_BLOCKS_KEY = 'cronoblock_blocks_v1';
 const STORAGE_THEME_KEY = 'cronoblock_theme_v1';
+const STORAGE_LEGACY_BG_COLOR_KEY = 'cronoblock_bg_color_v1';
+const STORAGE_THEME_PREFS_KEY = 'cronoblock_theme_prefs_v2';
 const STORAGE_NOTIF_PREFS_KEY = 'cronoblock_notif_prefs_v1';
 const STORAGE_NOTIF_HISTORY_KEY = 'cronoblock_notif_history_v1';
 const STORAGE_NOTIFIED_KEYS = 'cronoblock_notified_keys_v1';
@@ -76,15 +87,40 @@ export default function App() {
     return INITIAL_BLOCKS;
   });
 
-  const [isDark, setIsDark] = useState<boolean>(() => {
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     try {
       const savedTheme = localStorage.getItem(STORAGE_THEME_KEY);
-      if (savedTheme === 'light') return false;
+      if (savedTheme === 'light') return 'light';
     } catch {
       // ignore storage errors
     }
-    return true;
+    return 'dark';
   });
+
+  const [themePrefs, setThemePrefs] = useState<CustomThemePreferences>(() => {
+    try {
+      const savedPrefs = localStorage.getItem(STORAGE_THEME_PREFS_KEY);
+      if (savedPrefs) {
+        return sanitizeThemePreferences(JSON.parse(savedPrefs));
+      }
+      // Migrate legacy single background color if present
+      const legacyBg = localStorage.getItem(STORAGE_LEGACY_BG_COLOR_KEY);
+      const normalizedLegacy = legacyBg ? normalizeHexColor(legacyBg) : '';
+      if (normalizedLegacy) {
+        const savedTheme = localStorage.getItem(STORAGE_THEME_KEY);
+        const mode: ThemeMode = savedTheme === 'light' ? 'light' : 'dark';
+        return {
+          ...DEFAULT_THEME_PREFERENCES,
+          [mode]: { background: normalizedLegacy, accent: '' },
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_THEME_PREFERENCES;
+  });
+
+  const isDark = themeMode === 'dark';
 
   const [activeView, setActiveView] = useState<ViewMode>('week');
   const [weekStart, setWeekStart] = useState<string>(DEFAULT_WEEK_START);
@@ -183,13 +219,15 @@ export default function App() {
   });
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
+    const effectiveDark = applyThemePreferences(themeMode, themePrefs);
+    document.documentElement.classList.toggle('dark', effectiveDark);
     try {
-      localStorage.setItem(STORAGE_THEME_KEY, isDark ? 'dark' : 'light');
+      localStorage.setItem(STORAGE_THEME_KEY, themeMode);
+      localStorage.setItem(STORAGE_THEME_PREFS_KEY, JSON.stringify(themePrefs));
     } catch {
       // ignore
     }
-  }, [isDark]);
+  }, [themeMode, themePrefs]);
 
   useEffect(() => {
     try {
@@ -651,6 +689,8 @@ export default function App() {
           weekBlocks={weekBlocks}
           visibleCategories={visibleCategories}
           isDark={isDark}
+          themeMode={themeMode}
+          themePrefs={themePrefs}
           isMobileOpen={isMobileSidebarOpen}
           notificationsEnabled={notificationsEnabled}
           soundEnabled={soundEnabled}
@@ -661,7 +701,29 @@ export default function App() {
           onToggleCategory={handleToggleCategory}
           onShowAllCategories={handleShowAllCategories}
           onUseTemplate={(tpl) => openCreateModal(1, '09:00', tpl)}
-          onToggleTheme={() => setIsDark((prev) => !prev)}
+          onSetThemeMode={setThemeMode}
+          onUpdateModeColors={(mode: ThemeMode, patch: Partial<ModeThemeColors>) => {
+            setThemeMode(mode);
+            setThemePrefs((prev) => ({
+              ...prev,
+              [mode]: {
+                background:
+                  patch.background !== undefined
+                    ? normalizeHexColor(patch.background)
+                    : prev[mode].background,
+                accent:
+                  patch.accent !== undefined
+                    ? normalizeHexColor(patch.accent)
+                    : prev[mode].accent,
+              },
+            }));
+          }}
+          onResetModeColors={(mode: ThemeMode) => {
+            setThemePrefs((prev) => ({
+              ...prev,
+              [mode]: { background: '', accent: '' },
+            }));
+          }}
           onResetSampleData={handleResetSampleData}
           onToggleNotifications={handleToggleNotifications}
           onToggleSound={() => setSoundEnabled((prev) => !prev)}
