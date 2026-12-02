@@ -23,6 +23,7 @@ import {
   downloadApkWithVerification,
   getDefaultUpdateOrigin,
   getSavedUpdateOrigin,
+  isDesktopApp,
   saveUpdateOrigin,
 } from '../utils/appUpdate';
 
@@ -65,6 +66,8 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
   if (!isOpen) return null;
 
   const isNativeIOS = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+  const isWindowsDesktop = isDesktopApp();
+  const hideApkDownload = isNativeIOS || isWindowsDesktop;
   const activeOrigin = result?.origin || getSavedUpdateOrigin();
 
   const handleDownloadNewApk = async () => {
@@ -191,7 +194,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {!isNativeIOS && (
+                  {!hideApkDownload && (
                     <button
                       type="button"
                       onClick={() => void handleDownloadNewApk()}
@@ -212,13 +215,19 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded font-label text-label-md transition-colors ${
-                      isNativeIOS
+                      hideApkDownload
                         ? 'bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90'
                         : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest'
                     }`}
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    <span>{isNativeIOS ? 'Abrir en Safari' : 'Abrir en Chrome'}</span>
+                    <span>
+                      {isNativeIOS
+                        ? 'Abrir en Safari'
+                        : isWindowsDesktop
+                        ? 'Abrir en navegador'
+                        : 'Abrir en Chrome'}
+                    </span>
                   </a>
                 </div>
 

@@ -49,8 +49,14 @@ export function normalizeOriginUrl(raw: string): string {
   return trimmed;
 }
 
+export function isDesktopApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as { cronoblockDesktop?: { isDesktop?: boolean } };
+  return Boolean(w.cronoblockDesktop?.isDesktop);
+}
+
 export function getDefaultUpdateOrigin(): string {
-  if (typeof window !== 'undefined' && !Capacitor.isNativePlatform()) {
+  if (typeof window !== 'undefined' && !Capacitor.isNativePlatform() && !isDesktopApp()) {
     return window.location.origin;
   }
   const injected =
@@ -122,7 +128,12 @@ export async function checkForAppUpdate(customOrigin?: string): Promise<UpdateCh
   });
 
   // Also check for PWA service worker update when running in web browser
-  if (!Capacitor.isNativePlatform() && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  if (
+    !Capacitor.isNativePlatform() &&
+    !isDesktopApp() &&
+    typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator
+  ) {
     try {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) {
@@ -140,6 +151,7 @@ export async function checkForAppUpdate(customOrigin?: string): Promise<UpdateCh
     const isSameWebOrigin =
       typeof window !== 'undefined' &&
       !Capacitor.isNativePlatform() &&
+      !isDesktopApp() &&
       origin === window.location.origin;
 
     const response = await fetch(`${origin}/version.json?t=${Date.now()}`, {
