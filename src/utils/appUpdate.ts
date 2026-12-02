@@ -3,6 +3,18 @@ import { Capacitor } from '@capacitor/core';
 export const APP_VERSION = '1.2.0';
 export const APP_VERSION_CODE = 2;
 
+export const GITHUB_REPO_URL = 'https://github.com/santiagomartagui/CronoBlock';
+export const GITHUB_RELEASES_URL = `${GITHUB_REPO_URL}/releases/latest`;
+export const GITHUB_ACTIONS_URL = `${GITHUB_REPO_URL}/actions`;
+
+export const DOWNLOAD_LINKS = {
+  windowsSetup: `${GITHUB_REPO_URL}/releases/latest/download/CronoBlock-Setup.exe`,
+  windowsPortable: `${GITHUB_REPO_URL}/releases/latest/download/CronoBlock-Portable.exe`,
+  iosIpa: `${GITHUB_REPO_URL}/releases/latest/download/CronoBlock.ipa`,
+  androidApkRelease: `${GITHUB_REPO_URL}/releases/latest/download/CronoBlock.apk`,
+  androidApkRepo: `${GITHUB_REPO_URL}/raw/HEAD/public/CronoBlock.apk`,
+} as const;
+
 const STORAGE_UPDATE_ORIGIN_KEY = 'cronoblock_update_origin_v1';
 const FALLBACK_SHARED_ORIGIN = 'https://ais-pre-7jrqtjwxuvdlamoe5vhtk6-579133493193.us-west1.run.app';
 

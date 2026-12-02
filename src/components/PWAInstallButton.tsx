@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import {
+  CheckCircle2,
   Download,
   ExternalLink,
   Loader2,
@@ -12,7 +13,14 @@ import {
   X,
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { APP_VERSION, downloadApkWithVerification, isDesktopApp } from '../utils/appUpdate';
+import {
+  APP_VERSION,
+  DOWNLOAD_LINKS,
+  GITHUB_ACTIONS_URL,
+  GITHUB_RELEASES_URL,
+  downloadApkWithVerification,
+  isDesktopApp,
+} from '../utils/appUpdate';
 import { UpdateModal } from './UpdateModal';
 
 interface PWAInstallButtonProps {
@@ -25,6 +33,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
   const [showWindowsGuide, setShowWindowsGuide] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [downloadingApk, setDownloadingApk] = useState(false);
+  const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const isNativeMobile = Capacitor.isNativePlatform();
@@ -32,17 +41,26 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
   const isWindowsDesktop = isDesktopApp();
   const isInstalledClient = isNativeMobile || isWindowsDesktop;
 
+  useEffect(() => {
+    if (!downloadSuccess) return;
+    const t = window.setTimeout(() => setDownloadSuccess(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [downloadSuccess]);
+
   const handleDownloadApk = async () => {
     if (downloadingApk) return;
     setDownloadingApk(true);
     setDownloadError(null);
+    setDownloadSuccess(false);
 
     const outcome = await downloadApkWithVerification('/CronoBlock.apk', 'CronoBlock.apk');
-    if (!outcome.ok) {
+    if (outcome.ok) {
+      setDownloadSuccess(true);
+    } else {
       setDownloadError(
         outcome.reason === 'auth'
-          ? 'Abre la app en una pestaña directa de Chrome (fuera de vistas previas) para autorizar la descarga del APK.'
-          : 'No se pudo descargar el archivo. Verifica tu conexión o abre la app en Chrome directamente.'
+          ? 'Abre la app en una pestaña directa o descárgalo desde GitHub si estás en vista previa.'
+          : 'No se pudo descargar desde aquí. Usa el enlace directo de GitHub o abre la app en Chrome.'
       );
     }
 
@@ -113,16 +131,43 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
               </header>
 
               <div className="px-5 py-4 flex flex-col gap-3 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <div>
+                <div className="flex flex-col gap-2">
                   <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                    Archivo .ipa desde GitHub Releases
+                    Descargar archivo CronoBlock.ipa
                   </p>
-                  <p className="text-body-sm mt-1">
-                    En tu repositorio de GitHub entra a <strong>Releases</strong> o{' '}
-                    <strong>Actions → Descargas iOS, Android y Windows</strong> para bajar{' '}
-                    <span className="font-mono text-[12px]">CronoBlock.ipa</span> e instalarlo en tu
-                    iPhone 13 con Sideloadly, AltStore o Xcode.
+                  <a
+                    href={DOWNLOAD_LINKS.iosIpa}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>Descargar CronoBlock.ipa</span>
+                  </a>
+                  <p className="text-body-sm">
+                    Una vez descargado, instálalo en tu iPhone 13 con <strong>Sideloadly</strong>,{' '}
+                    <strong>AltStore</strong>, <strong>SideStore</strong> o <strong>Xcode</strong>.
                   </p>
+                  <div className="flex items-center gap-3 text-[12px]">
+                    <a
+                      href={GITHUB_RELEASES_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-light-primary dark:text-dark-primary hover:underline font-label"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Ver Releases</span>
+                    </a>
+                    <a
+                      href={GITHUB_ACTIONS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline font-label"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Ver compilación en Actions</span>
+                    </a>
+                  </div>
                 </div>
 
                 <div className="pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
@@ -155,9 +200,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface font-label text-label-md hover:opacity-90"
+                  className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
                 >
-                  Entendido
+                  Cerrar
                 </button>
               </footer>
             </section>
@@ -197,28 +242,61 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
 
               <div className="px-5 py-4 flex flex-col gap-3 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 <p className="text-body-sm">
-                  La aplicación de escritorio para Windows (64 bits) incluye acceso sin conexión,
-                  notificaciones nativas de Windows y buscador de actualizaciones.
+                  Aplicación nativa para Windows 10/11 (64 bits) con acceso sin conexión y
+                  notificaciones de escritorio.
                 </p>
-                <div className="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-3 flex flex-col gap-1.5 text-body-sm text-light-on-surface dark:text-dark-on-surface">
-                  <p className="font-title text-title-sm">Archivos disponibles en GitHub Releases:</p>
-                  <p className="font-mono text-[12px]">• CronoBlock-Setup.exe (Instalador)</p>
-                  <p className="font-mono text-[12px]">• CronoBlock-Portable.exe (Sin instalar)</p>
+
+                <div className="flex flex-col gap-2">
+                  <a
+                    href={DOWNLOAD_LINKS.windowsSetup}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>Descargar Instalador (.exe)</span>
+                  </a>
+
+                  <a
+                    href={DOWNLOAD_LINKS.windowsPortable}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md transition-colors"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>Descargar Portable (.exe)</span>
+                  </a>
                 </div>
-                <p className="text-body-sm">
-                  Sincroniza este proyecto con tu GitHub y entra a <strong>Releases</strong> (o{' '}
-                  <strong>Actions → Descargas iOS, Android y Windows</strong>) para descargar tu
-                  versión `.exe`.
-                </p>
+
+                <div className="flex items-center gap-3 pt-1 text-[12px]">
+                  <a
+                    href={GITHUB_RELEASES_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-light-primary dark:text-dark-primary hover:underline font-label"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Ver Releases</span>
+                  </a>
+                  <a
+                    href={GITHUB_ACTIONS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline font-label"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    <span>Ver compilación en Actions</span>
+                  </a>
+                </div>
               </div>
 
               <footer className="px-5 py-3 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-end">
                 <button
                   type="button"
                   onClick={() => setShowWindowsGuide(false)}
-                  className="px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface font-label text-label-md hover:opacity-90"
+                  className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
                 >
-                  Entendido
+                  Cerrar
                 </button>
               </footer>
             </section>
@@ -261,6 +339,18 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           <span>{downloadingApk ? 'Descargando APK...' : 'Descargar APK (Android)'}</span>
         </button>
 
+        {downloadSuccess && (
+          <div
+            role="status"
+            className="fixed bottom-5 right-5 left-5 sm:left-auto z-50 sm:max-w-xs px-3.5 py-2.5 rounded-md border border-category-training/40 bg-light-surface-container-high dark:bg-dark-surface-container-high shadow-2xl flex items-center gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-category-training" />
+            <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">
+              Descarga iniciada: CronoBlock.apk
+            </span>
+          </div>
+        )}
+
         {downloadError && (
           <div
             role="alert"
@@ -279,17 +369,28 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            {typeof window !== 'undefined' && (
+            <div className="flex flex-col gap-1.5">
               <a
-                href={window.location.href}
+                href={DOWNLOAD_LINKS.androidApkRepo}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface font-label text-label-md hover:opacity-90"
               >
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                <span>Abrir app en pestaña de Chrome</span>
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>Descargar APK desde GitHub</span>
               </a>
-            )}
+              {typeof window !== 'undefined' && (
+                <a
+                  href={window.location.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  <span>Abrir app en pestaña de Chrome</span>
+                </a>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -336,6 +437,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           <span>{downloadingApk ? 'Descargando APK...' : 'Descargar para Android (.apk)'}</span>
         </button>
 
+        {downloadSuccess && (
+          <div className="p-2 rounded border border-category-training/40 bg-category-training/10 flex items-center gap-2">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-category-training" />
+            <span className="font-body text-[11px] text-light-on-surface dark:text-dark-on-surface">
+              Descarga iniciada: CronoBlock.apk
+            </span>
+          </div>
+        )}
+
         {downloadError && (
           <div
             role="alert"
@@ -354,12 +464,21 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
+            <a
+              href={DOWNLOAD_LINKS.androidApkRepo}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface font-label text-label-md hover:opacity-90"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Descargar APK desde GitHub</span>
+            </a>
             {typeof window !== 'undefined' && (
               <a
                 href={window.location.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface font-label text-label-md hover:opacity-90"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
               >
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 <span>Abrir app en pestaña de Chrome</span>

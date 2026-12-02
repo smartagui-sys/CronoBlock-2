@@ -17,6 +17,8 @@ import {
 import {
   APP_VERSION,
   APP_VERSION_CODE,
+  DOWNLOAD_LINKS,
+  GITHUB_RELEASES_URL,
   UpdateCheckResult,
   checkForAppUpdate,
   clearSavedUpdateOrigin,
@@ -210,23 +212,39 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ isOpen, onClose }) => 
                     </button>
                   )}
 
+                  {isWindowsDesktop && (
+                    <a
+                      href={DOWNLOAD_LINKS.windowsSetup}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Descargar Windows (.exe)</span>
+                    </a>
+                  )}
+
+                  {isNativeIOS && (
+                    <a
+                      href={DOWNLOAD_LINKS.iosIpa}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Descargar .ipa</span>
+                    </a>
+                  )}
+
                   <a
-                    href={result.origin}
+                    href={hideApkDownload ? GITHUB_RELEASES_URL : result.origin}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded font-label text-label-md transition-colors ${
-                      hideApkDownload
-                        ? 'bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90'
-                        : 'border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest'
-                    }`}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>
-                      {isNativeIOS
-                        ? 'Abrir en Safari'
-                        : isWindowsDesktop
-                        ? 'Abrir en navegador'
-                        : 'Abrir en Chrome'}
+                      {hideApkDownload ? 'Ver Releases' : 'Abrir en Chrome'}
                     </span>
                   </a>
                 </div>

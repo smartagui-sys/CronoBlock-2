@@ -28,7 +28,7 @@ jobs:
       - name: Instalar dependencias y compilar .exe
         shell: bash
         run: |
-          rm -f public/CronoBlock.apk
+          rm -rf public/CronoBlock.apk public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
           npx electron-builder --win --publish never
@@ -63,7 +63,7 @@ jobs:
 
       - name: Instalar dependencias y compilar web para Android
         run: |
-          rm -f public/CronoBlock.apk
+          rm -rf public/CronoBlock.apk public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
           npx cap sync android
@@ -97,7 +97,7 @@ jobs:
 
       - name: Instalar dependencias y compilar web para iOS
         run: |
-          rm -f public/CronoBlock.apk
+          rm -rf public/CronoBlock.apk public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
           npx cap sync ios
