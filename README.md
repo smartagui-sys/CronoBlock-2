@@ -6,6 +6,8 @@ Planificador semanal por bloques horarios con personalización avanzada, subtare
 
 ## Descargar para Windows, iOS y Android
 
+> Si alguno de estos enlaces da **404**, es porque el flujo automático de GitHub todavía no terminó de publicar la versión en **Releases**. Revisa el estado en **[Actions](../../actions)** y espera a que aparezca verde, o descarga desde **[Releases](../../releases/latest)**.
+
 ### Descargar para Windows (`.exe`)
 - **[Descargar Instalador Windows (`CronoBlock-Setup.exe`)](../../releases/latest/download/CronoBlock-Setup.exe)**
 - **[Descargar Versión Portable Windows (`CronoBlock-Portable.exe`)](../../releases/latest/download/CronoBlock-Portable.exe)**
@@ -13,12 +15,12 @@ Planificador semanal por bloques horarios con personalización avanzada, subtare
 
 ### Descargar para iOS (`.ipa`)
 - **[Descargar para iOS (`CronoBlock.ipa`)](../../releases/latest/download/CronoBlock.ipa)**
-- También puedes ver o ejecutar la compilación en **[Actions](../../actions)** y descargarlo desde **[Releases](../../releases/latest)**.
+- También puedes descargar el artefacto directamente desde **[Actions](../../actions)** o **[Releases](../../releases/latest)**.
 - Para instalar el `.ipa` en tu iPhone (iPhone 13 u otro modelo): abre el archivo con **Sideloadly**, **AltStore**, **SideStore** o **Xcode**.
 
 ### Descargar para Android (`.apk`)
+- **[Descargar APK directo ahora (`CronoBlock.apk` desde el repositorio)](./public/CronoBlock.apk?raw=true)**
 - **[Descargar para Android (`CronoBlock.apk` — último Release)](../../releases/latest/download/CronoBlock.apk)**
-- **[Descargar APK directo desde el repositorio](./public/CronoBlock.apk?raw=true)**
 - Abre el archivo `CronoBlock.apk` en tu teléfono Android y permite la instalación de aplicaciones desde tu navegador o gestor de archivos.
 
 ---
