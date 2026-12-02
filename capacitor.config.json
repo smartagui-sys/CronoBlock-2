@@ -1,0 +1,16 @@
+{
+  "appId": "app.cronoblock.planner",
+  "appName": "CronoBlock",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_icon_config_sample",
+      "iconColor": "#4D8EFF",
+      "sound": "beep.wav",
+      "presentationOptions": ["badge", "sound", "banner", "list"]
+    }
+  }
+}

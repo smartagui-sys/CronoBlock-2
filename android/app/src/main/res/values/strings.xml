@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CronoBlock</string>
+    <string name="title_activity_main">CronoBlock</string>
+    <string name="package_name">app.cronoblock.planner</string>
+    <string name="custom_url_scheme">app.cronoblock.planner</string>
+</resources>

@@ -1,0 +1,64 @@
+name: Build iOS IPA (CronoBlock)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-ipa:
+    name: Compilar CronoBlock.ipa en macOS
+    runs-on: macos-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar dependencias npm
+        run: npm install
+
+      - name: Compilar web y sincronizar Capacitor iOS
+        run: |
+          rm -f public/CronoBlock.apk
+          npm run build
+          npx cap sync ios
+
+      - name: Instalar Pods de iOS
+        working-directory: ios/App
+        run: pod install
+
+      - name: Compilar archivo Xcode (.xcarchive sin firma)
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "${{ runner.temp }}/CronoBlock.xcarchive" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+      - name: Empaquetar CronoBlock.ipa
+        run: |
+          mkdir -p "${{ runner.temp }}/ipa_stage/Payload"
+          cp -R "${{ runner.temp }}/CronoBlock.xcarchive/Products/Applications/App.app" "${{ runner.temp }}/ipa_stage/Payload/"
+          cd "${{ runner.temp }}/ipa_stage"
+          zip -qry "${{ github.workspace }}/CronoBlock.ipa" Payload
+
+      - name: Subir artefacto CronoBlock.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: CronoBlock-iOS-IPA
+          path: CronoBlock.ipa
+          retention-days: 30

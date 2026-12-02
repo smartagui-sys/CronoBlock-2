@@ -1,0 +1,329 @@
+<!DOCTYPE html><html lang="es" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CronoBlock — Modal de Bloque Horario</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="daf3596f0dd92f26===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'category-training': '#10B981',
+        'category-study': '#4D8EFF',
+        'category-projects': '#A855F7',
+        'category-leisure': '#F59E0B',
+        'light-primary': '#0058BE',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2170E4',
+        'light-on-primary-container': '#FEFCFF',
+        'light-secondary': '#495E8A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#B6CCFF',
+        'light-on-secondary-container': '#405682',
+        'light-tertiary': '#924700',
+        'light-on-tertiary': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-background': '#F9F9FF',
+        'light-on-background': '#191B23',
+        'light-surface': '#F9F9FF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F2F3FD',
+        'light-surface-container': '#ECEDF7',
+        'light-surface-container-high': '#E6E7F2',
+        'light-surface-container-highest': '#E1E2EC',
+        'light-on-surface': '#191B23',
+        'light-on-surface-variant': '#424754',
+        'light-outline': '#727785',
+        'light-outline-variant': '#C2C6D6',
+        'light-inverse-surface': '#2E3038',
+        'light-inverse-on-surface': '#EFF0FA',
+        'dark-primary': '#ADC6FF',
+        'dark-on-primary': '#002E6A',
+        'dark-primary-container': '#4D8EFF',
+        'dark-on-primary-container': '#001C46',
+        'dark-secondary': '#B1C6F9',
+        'dark-on-secondary': '#182F59',
+        'dark-secondary-container': '#304671',
+        'dark-on-secondary-container': '#9FB5E7',
+        'dark-tertiary': '#FFB786',
+        'dark-on-tertiary': '#502400',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-background': '#10131A',
+        'dark-on-background': '#E1E2EC',
+        'dark-surface': '#10131A',
+        'dark-surface-container-lowest': '#0B0E15',
+        'dark-surface-container-low': '#191B23',
+        'dark-surface-container': '#1D2027',
+        'dark-surface-container-high': '#272A31',
+        'dark-surface-container-highest': '#32353C',
+        'dark-on-surface': '#E1E2EC',
+        'dark-on-surface-variant': '#C2C6D6',
+        'dark-outline': '#8C909F',
+        'dark-outline-variant': '#424754',
+        'dark-inverse-surface': '#E1E2EC',
+        'dark-inverse-on-surface': '#2E3038',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased selection:bg-dark-primary selection:text-dark-on-primary">
+
+  <div class="min-h-screen relative flex items-center justify-center p-4 sm:p-6 bg-dark-surface-container-lowest">
+
+    <!-- Subtle Dimmed Calendar Context Behind Modal -->
+    <div class="pointer-events-none select-none fixed inset-0 opacity-30 flex flex-col" aria-hidden="true">
+      <div class="h-14 border-b border-dark-outline-variant bg-dark-surface-container-low"></div>
+      <div class="flex-1 flex">
+        <div class="hidden lg:block w-72 border-r border-dark-outline-variant bg-dark-surface-container-low"></div>
+        <div class="flex-1 grid grid-cols-7 divide-x divide-dark-outline-variant/40">
+          <div></div><div></div><div></div><div></div><div></div><div></div><div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Centered Modal Container -->
+    <section role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-subtitle" data-component-id="modal-standard" data-component-type="modal" data-component-variant="standard" class="relative z-10 w-full max-w-lg rounded-md bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant overflow-hidden">
+      <form id="block-form" class="flex flex-col">
+
+        <!-- Header -->
+        <header class="flex items-start justify-between gap-gutter-md px-6 pt-5 pb-4 border-b border-dark-outline-variant">
+          <div>
+            <h1 id="modal-title" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-dark-on-surface">
+              Editar bloque horario
+            </h1>
+            <p id="modal-subtitle" data-design-text-token="body-sm" class="font-body text-body-sm text-dark-on-surface-variant mt-0.5">
+              Define la actividad, el rango horario, la categoría y una nota rápida.
+            </p>
+          </div>
+          <button type="button" aria-label="Cerrar diálogo" class="inline-flex items-center justify-center w-8 h-8 rounded text-dark-on-surface-variant hover:bg-dark-surface-container-highest hover:text-dark-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-body-md">close</span>
+          </button>
+        </header>
+
+        <!-- Form Body -->
+        <div class="px-6 py-5 flex flex-col gap-gutter-md">
+
+          <!-- Title -->
+          <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">
+              Título de la actividad
+            </span>
+            <input id="field-title" type="text" value="Enfoque UI: Sistema de diseño" placeholder="Ej. Enfoque profundo: Diseño UI" class="w-full rounded bg-dark-surface-container-low border border-dark-outline-variant px-3 py-2 font-body text-body-md text-dark-on-surface placeholder:text-dark-outline focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
+          </label>
+
+          <!-- Day & Priority -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+            <label class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Día</span>
+              <select id="field-day" class="w-full rounded bg-dark-surface-container-low border border-dark-outline-variant px-3 py-2 font-body text-body-md text-dark-on-surface focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
+                <option value="0">Lunes 30 nov</option>
+                <option value="1" selected>Martes 1 dic</option>
+                <option value="2">Miércoles 2 dic</option>
+                <option value="3">Jueves 3 dic</option>
+                <option value="4">Viernes 4 dic</option>
+                <option value="5">Sábado 5 dic</option>
+                <option value="6">Domingo 6 dic</option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Prioridad</span>
+              <select id="field-priority" class="w-full rounded bg-dark-surface-container-low border border-dark-outline-variant px-3 py-2 font-body text-body-md text-dark-on-surface focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
+                <option value="high" selected>Alta</option>
+                <option value="medium">Media</option>
+                <option value="low">Baja</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- Start & End Time (30-min intervals) -->
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <label class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Hora de inicio</span>
+              <select id="field-start" class="w-full rounded bg-dark-surface-container-low border border-dark-outline-variant px-3 py-2 font-mono text-mono-sm text-dark-on-surface tabular-nums focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
+                <option>07:00</option>
+                <option>07:30</option>
+                <option>08:00</option>
+                <option>08:30</option>
+                <option selected>09:00</option>
+                <option>09:30</option>
+                <option>10:00</option>
+                <option>10:30</option>
+                <option>11:00</option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-gutter-xs">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Hora de fin</span>
+              <select id="field-end" class="w-full rounded bg-dark-surface-container-low border border-dark-outline-variant px-3 py-2 font-mono text-mono-sm text-dark-on-surface tabular-nums focus:border-dark-primary focus:ring-1 focus:ring-dark-primary">
+                <option>09:30</option>
+                <option>10:00</option>
+                <option>10:30</option>
+                <option selected>11:00</option>
+                <option>11:30</option>
+                <option>12:00</option>
+                <option>12:30</option>
+                <option>13:00</option>
+              </select>
+            </label>
+          </div>
+
+          <!-- Category Selector -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Categoría</span>
+            <div id="category-grid" class="grid grid-cols-2 gap-gutter-xs">
+              <button type="button" data-cat="training" class="cat-btn flex items-center gap-gutter-sm px-3 py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface-variant hover:text-dark-on-surface text-left transition-colors duration-state-change">
+                <span class="w-2.5 h-2.5 rounded-full bg-category-training shrink-0"></span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Entrenamiento</span>
+              </button>
+
+              <button type="button" data-cat="study" class="cat-btn flex items-center gap-gutter-sm px-3 py-2.5 rounded border border-category-study bg-category-study/10 text-dark-on-surface text-left transition-colors duration-state-change">
+                <span class="w-2.5 h-2.5 rounded-full bg-category-study shrink-0"></span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Estudio/Trabajo</span>
+              </button>
+
+              <button type="button" data-cat="projects" class="cat-btn flex items-center gap-gutter-sm px-3 py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface-variant hover:text-dark-on-surface text-left transition-colors duration-state-change">
+                <span class="w-2.5 h-2.5 rounded-full bg-category-projects shrink-0"></span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Proyectos</span>
+              </button>
+
+              <button type="button" data-cat="leisure" class="cat-btn flex items-center gap-gutter-sm px-3 py-2.5 rounded border border-dark-outline-variant bg-dark-surface-container-low text-dark-on-surface-variant hover:text-dark-on-surface text-left transition-colors duration-state-change">
+                <span class="w-2.5 h-2.5 rounded-full bg-category-leisure shrink-0"></span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">Tiempo libre</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Note -->
+          <label class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-dark-on-surface-variant">Nota rápida</span>
+            <textarea id="field-note" rows="3" placeholder="Objetivos clave o checklist breve..." class="w-full rounded bg-dark-surface-container-low border border-dark-outline-variant px-3 py-2 font-body text-body-md text-dark-on-surface placeholder:text-dark-outline focus:border-dark-primary focus:ring-1 focus:ring-dark-primary resize-none">Tokens de color, tipografía y revisión de contraste en la grilla semanal.</textarea>
+          </label>
+
+        </div>
+
+        <!-- Footer Actions -->
+        <footer class="flex items-center justify-between gap-gutter-sm px-6 py-4 border-t border-dark-outline-variant bg-dark-surface-container">
+          <button type="button" class="px-3 py-2 rounded text-dark-error hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Eliminar</span>
+          </button>
+
+          <div class="flex items-center gap-gutter-sm">
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="px-3.5 py-2 rounded bg-dark-surface-container-high text-dark-on-surface border border-dark-outline-variant hover:bg-dark-surface-container-highest transition-colors duration-state-change">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Cancelar</span>
+            </button>
+
+            <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="px-4 py-2 rounded bg-dark-inverse-surface text-dark-inverse-on-surface hover:opacity-90 active:opacity-80 transition-opacity duration-state-change shrink-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg">Guardar</span>
+            </button>
+          </div>
+        </footer>
+
+      </form>
+    </section>
+
+  </div>
+
+  <script>
+    (function () {
+      const catStyles = {
+        training: ['border-category-training', 'bg-category-training/10'],
+        study: ['border-category-study', 'bg-category-study/10'],
+        projects: ['border-category-projects', 'bg-category-projects/10'],
+        leisure: ['border-category-leisure', 'bg-category-leisure/10']
+      };
+
+      const buttons = document.querySelectorAll('.cat-btn');
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          buttons.forEach((b) => {
+            const c = b.getAttribute('data-cat');
+            b.classList.remove(...catStyles[c], 'text-dark-on-surface');
+            b.classList.add('border-dark-outline-variant', 'bg-dark-surface-container-low', 'text-dark-on-surface-variant');
+          });
+          const activeCat = btn.getAttribute('data-cat');
+          btn.classList.remove('border-dark-outline-variant', 'bg-dark-surface-container-low', 'text-dark-on-surface-variant');
+          btn.classList.add(...catStyles[activeCat], 'text-dark-on-surface');
+        });
+      });
+
+      document.getElementById('block-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+      });
+    })();
+  </script>
+
+
+</body></html>

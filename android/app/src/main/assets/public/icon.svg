@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="96" fill="#10131A" />
+  <rect x="64" y="64" width="384" height="384" rx="56" fill="#191B23" stroke="#424754" stroke-width="8" />
+  <!-- 4 CronoBlock category time blocks -->
+  <rect x="112" y="128" width="128" height="72" rx="16" fill="#4D8EFF" />
+  <rect x="260" y="128" width="140" height="72" rx="16" fill="#10B981" />
+  <rect x="112" y="220" width="288" height="72" rx="16" fill="#A855F7" />
+  <rect x="112" y="312" width="196" height="72" rx="16" fill="#F59E0B" />
+  <circle cx="364" cy="348" r="24" fill="#E1E2EC" />
+</svg>
