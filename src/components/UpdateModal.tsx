@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -18,13 +18,14 @@ import {
   APP_VERSION,
   APP_VERSION_CODE,
   ActiveAppInfo,
-  DOWNLOAD_LINKS,
   UpdateCheckResult,
   UpdateProgressInfo,
   applyInstantAppUpdate,
   checkForAppUpdate,
+  checkReleaseAssets,
   clearSavedUpdateOrigin,
   downloadApkWithVerification,
+  downloadReleaseAssetDirect,
   getActiveAppVersionInfo,
   getSavedGithubToken,
   getSavedUpdateOrigin,
@@ -56,26 +57,25 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
   const [showSourceConfig, setShowSourceConfig] = useState(false);
   const [originInput, setOriginInput] = useState<string>(() => getSavedUpdateOrigin());
   const [tokenInput, setTokenInput] = useState<string>(() => getSavedGithubToken());
+  const onUpdateDetectedRef = useRef(onUpdateDetected);
+  onUpdateDetectedRef.current = onUpdateDetected;
 
-  const runCheck = useCallback(
-    async (overrideOrigin?: string) => {
-      setChecking(true);
-      setInstallError(null);
-      setOtaProgress(null);
-      const [info, res] = await Promise.all([
-        getActiveAppVersionInfo(),
-        checkForAppUpdate(overrideOrigin),
-      ]);
-      setActiveInfo(info);
-      setResult(res);
-      onUpdateDetected?.(res);
-      if (res.status === 'private-repo') {
-        setShowSourceConfig(true);
-      }
-      setChecking(false);
-    },
-    [onUpdateDetected]
-  );
+  const runCheck = useCallback(async (overrideOrigin?: string) => {
+    setChecking(true);
+    setInstallError(null);
+    setOtaProgress(null);
+    const [info, res] = await Promise.all([
+      getActiveAppVersionInfo(),
+      checkForAppUpdate(overrideOrigin),
+    ]);
+    setActiveInfo(info);
+    setResult(res);
+    onUpdateDetectedRef.current?.(res);
+    if (res.status === 'private-repo') {
+      setShowSourceConfig(true);
+    }
+    setChecking(false);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -116,7 +116,30 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
       return;
     }
 
-    if (!isWindowsDesktop && !isNativeIOS) {
+    if (isNativeIOS) {
+      setOtaProgress({ stage: 'downloading', percent: 15, detail: 'Buscando paquete .ipa...' });
+      const rel = await checkReleaseAssets();
+      if (rel.status === 'ready' && rel.assets.iosIpa) {
+        const res = await downloadReleaseAssetDirect(rel.assets.iosIpa, (pct) => {
+          setOtaProgress({
+            stage: 'downloading',
+            percent: pct,
+            detail: 'Descargando CronoBlock.ipa...',
+          });
+        });
+        if (!res.ok) {
+          setInstallError(res.error);
+          setOtaProgress(null);
+        }
+      } else {
+        setInstallError('El archivo CronoBlock.ipa aún está compilándose en GitHub Actions.');
+        setOtaProgress(null);
+      }
+      setInstallingUpdate(false);
+      return;
+    }
+
+    if (!isWindowsDesktop) {
       setOtaProgress({ stage: 'downloading', percent: 45, detail: 'Descargando APK...' });
       const outcome = await downloadApkWithVerification(
         result.apkUrl,
@@ -262,39 +285,27 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 )}
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {!isNativeIOS && (
-                    <button
-                      type="button"
-                      onClick={() => void handleInstantUpdate()}
-                      disabled={installingUpdate}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 disabled:opacity-60 font-label text-label-md transition-opacity"
-                    >
-                      {installingUpdate ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Download className="w-4 h-4" />
-                      )}
-                      <span>
-                        {installingUpdate
-                          ? 'Actualizando...'
-                          : result.canInstantUpdate
-                          ? 'Actualizar ahora'
-                          : 'Descargar e instalar APK'}
-                      </span>
-                    </button>
-                  )}
-
-                  {isNativeIOS && (
-                    <a
-                      href={DOWNLOAD_LINKS.iosIpa}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
-                    >
+                  <button
+                    type="button"
+                    onClick={() => void handleInstantUpdate()}
+                    disabled={installingUpdate}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 disabled:opacity-60 font-label text-label-md transition-opacity"
+                  >
+                    {installingUpdate ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
                       <Download className="w-4 h-4" />
-                      <span>Descargar nueva versión (.ipa)</span>
-                    </a>
-                  )}
+                    )}
+                    <span>
+                      {installingUpdate
+                        ? 'Actualizando...'
+                        : isNativeIOS
+                        ? 'Descargar nueva versión (.ipa)'
+                        : result.canInstantUpdate
+                        ? 'Actualizar ahora'
+                        : 'Descargar e instalar APK'}
+                    </span>
+                  </button>
                 </div>
 
                 {installError && (

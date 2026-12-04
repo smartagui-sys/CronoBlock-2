@@ -550,3 +550,190 @@ export async function downloadApkWithVerification(
     return { ok: false, reason: 'network' };
   }
 }
+
+export interface ReleaseAssetInfo {
+  name: string;
+  size: number;
+  browserDownloadUrl: string;
+  apiUrl: string;
+}
+
+export type ReleaseAvailabilityResult =
+  | {
+      status: 'ready';
+      tagName: string;
+      releaseName: string;
+      assets: {
+        windowsSetup?: ReleaseAssetInfo;
+        windowsPortable?: ReleaseAssetInfo;
+        iosIpa?: ReleaseAssetInfo;
+        androidApk?: ReleaseAssetInfo;
+      };
+    }
+  | {
+      status: 'unavailable';
+      reason: 'not-published' | 'network';
+      message: string;
+    };
+
+export function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024 * 1024) {
+    return `${Math.round(bytes / 1024)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export async function checkReleaseAssets(): Promise<ReleaseAvailabilityResult> {
+  const token = getSavedGithubToken();
+  const headers: Record<string, string> = token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
+
+  try {
+    const res = await fetchJsonSafe(`${GITHUB_RELEASES_API_URL}?t=${Date.now()}`, {
+      headers,
+    });
+
+    if (res.ok && res.data && typeof res.data === 'object') {
+      const data = res.data as {
+        tag_name?: string;
+        name?: string;
+        assets?: Array<{
+          name?: string;
+          size?: number;
+          browser_download_url?: string;
+          url?: string;
+        }>;
+      };
+
+      const findAsset = (fileName: string): ReleaseAssetInfo | undefined => {
+        const found = data.assets?.find((a) => a.name === fileName);
+        if (!found || !found.browser_download_url || !found.url) return undefined;
+        return {
+          name: found.name || fileName,
+          size: typeof found.size === 'number' ? found.size : 0,
+          browserDownloadUrl: found.browser_download_url,
+          apiUrl: found.url,
+        };
+      };
+
+      return {
+        status: 'ready',
+        tagName: data.tag_name || 'latest',
+        releaseName: data.name || `CronoBlock v${APP_VERSION}`,
+        assets: {
+          windowsSetup: findAsset('CronoBlock-Setup.exe'),
+          windowsPortable: findAsset('CronoBlock-Portable.exe'),
+          iosIpa: findAsset('CronoBlock.ipa'),
+          androidApk: findAsset('CronoBlock.apk'),
+        },
+      };
+    }
+
+    if (res.status === 404 || res.status === 401 || res.status === 403 || res.authWall) {
+      return {
+        status: 'unavailable',
+        reason: 'not-published',
+        message: token
+          ? 'Aún no hay instaladores publicados en Releases o el token no tiene permiso de lectura.'
+          : 'Todavía no hay una publicación lista en GitHub Releases (o el repositorio está en privado).',
+      };
+    }
+
+    return {
+      status: 'unavailable',
+      reason: 'network',
+      message: 'No se pudo consultar GitHub Releases en este momento.',
+    };
+  } catch {
+    return {
+      status: 'unavailable',
+      reason: 'network',
+      message: 'No se pudo comprobar la descarga. Revisa tu conexión a internet.',
+    };
+  }
+}
+
+export async function downloadReleaseAssetDirect(
+  asset: ReleaseAssetInfo,
+  onProgress?: (percent: number) => void
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const token = getSavedGithubToken();
+
+  // If no token (public release already verified to exist), start direct browser download without 404
+  if (!token) {
+    const link = document.createElement('a');
+    link.href = asset.browserDownloadUrl;
+    link.download = asset.name;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    onProgress?.(100);
+    return { ok: true };
+  }
+
+  // Private repo with saved token: stream authenticated binary in-app with real progress
+  try {
+    onProgress?.(5);
+    const response = await fetch(asset.apiUrl, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/octet-stream',
+      },
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: `No se pudo descargar ${asset.name} (${response.status}). Verifica el token.`,
+      };
+    }
+
+    const total = Number(response.headers.get('content-length')) || asset.size || 0;
+    const chunks: Uint8Array[] = [];
+    let loaded = 0;
+
+    if (response.body && typeof response.body.getReader === 'function') {
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          chunks.push(value);
+          loaded += value.byteLength;
+          if (total > 0) {
+            onProgress?.(Math.min(98, Math.max(8, Math.round((loaded / total) * 98))));
+          }
+        }
+      }
+    } else {
+      const ab = await response.arrayBuffer();
+      chunks.push(new Uint8Array(ab));
+    }
+
+    const blobParts = chunks.map(
+      (chunk) => chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength) as ArrayBuffer
+    );
+    const blob = new Blob(blobParts, { type: 'application/octet-stream' });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = asset.name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    onProgress?.(100);
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 20000);
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      error: `Error de red al descargar ${asset.name}.`,
+    };
+  }
+}

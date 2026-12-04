@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import {
+  AlertCircle,
   CheckCircle2,
   Download,
   ExternalLink,
+  KeyRound,
   Loader2,
   Monitor,
   RefreshCw,
@@ -20,11 +22,18 @@ import {
   DOWNLOAD_LINKS,
   GITHUB_ACTIONS_URL,
   GITHUB_RELEASES_URL,
+  ReleaseAssetInfo,
+  ReleaseAvailabilityResult,
   UpdateCheckResult,
   checkForAppUpdate,
+  checkReleaseAssets,
   downloadApkWithVerification,
+  downloadReleaseAssetDirect,
+  formatFileSize,
   getActiveAppVersionInfo,
+  getSavedGithubToken,
   isDesktopApp,
+  saveGithubToken,
 } from '../utils/appUpdate';
 import { UpdateModal } from './UpdateModal';
 
@@ -40,6 +49,13 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
   const [downloadingApk, setDownloadingApk] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [releaseLoading, setReleaseLoading] = useState(false);
+  const [releaseState, setReleaseState] = useState<ReleaseAvailabilityResult | null>(null);
+  const [downloadingAssetName, setDownloadingAssetName] = useState<string | null>(null);
+  const [assetProgress, setAssetProgress] = useState<number | null>(null);
+  const [assetDownloadError, setAssetDownloadError] = useState<string | null>(null);
+  const [showTokenInput, setShowTokenInput] = useState(false);
+  const [tokenDraft, setTokenDraft] = useState(() => getSavedGithubToken());
   const [activeInfo, setActiveInfo] = useState<ActiveAppInfo>({
     version: APP_VERSION,
     versionCode: APP_VERSION_CODE,
@@ -52,6 +68,29 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
   const isNativeIOS = isNativeMobile && Capacitor.getPlatform() === 'ios';
   const isWindowsDesktop = isDesktopApp();
   const isInstalledClient = isNativeMobile || isWindowsDesktop;
+
+  const refreshReleaseAvailability = useCallback(async () => {
+    setReleaseLoading(true);
+    setAssetDownloadError(null);
+    const res = await checkReleaseAssets();
+    setReleaseState(res);
+    setReleaseLoading(false);
+  }, []);
+
+  const handleCloseUpdateModal = useCallback(() => {
+    setShowUpdateModal(false);
+  }, []);
+
+  const handleUpdateDetected = useCallback((res: UpdateCheckResult) => {
+    setAvailableUpdate(res.status === 'update-available' ? res : null);
+  }, []);
+
+  useEffect(() => {
+    if (showWindowsGuide || showIOSGuide) {
+      setTokenDraft(getSavedGithubToken());
+      void refreshReleaseAvailability();
+    }
+  }, [showWindowsGuide, showIOSGuide, refreshReleaseAvailability]);
 
   // Real-time background update polling (on open, focus, and every 5 minutes)
   useEffect(() => {
@@ -116,6 +155,31 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
     setDownloadingApk(false);
   };
 
+  const handleDownloadVerifiedAsset = async (asset: ReleaseAssetInfo) => {
+    if (downloadingAssetName) return;
+    setDownloadingAssetName(asset.name);
+    setAssetProgress(getSavedGithubToken() ? 5 : null);
+    setAssetDownloadError(null);
+
+    const res = await downloadReleaseAssetDirect(asset, (pct) => {
+      setAssetProgress(pct);
+    });
+
+    if (!res.ok) {
+      setAssetDownloadError(res.error);
+    }
+
+    setDownloadingAssetName(null);
+    window.setTimeout(() => setAssetProgress(null), 1500);
+  };
+
+  const handleSavePrivateToken = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = saveGithubToken(tokenDraft);
+    setTokenDraft(cleaned);
+    void refreshReleaseAvailability();
+  };
+
   // Inside installed Android APK, iOS IPA, or Windows EXE: show real-time update trigger
   if (isInstalledClient) {
     const installedLabel = isWindowsDesktop
@@ -155,14 +219,48 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
 
         <UpdateModal
           isOpen={showUpdateModal}
-          onClose={() => setShowUpdateModal(false)}
-          onUpdateDetected={(res) => {
-            setAvailableUpdate(res.status === 'update-available' ? res : null);
-          }}
+          onClose={handleCloseUpdateModal}
+          onUpdateDetected={handleUpdateDetected}
         />
       </>
     );
   }
+
+  const readyAssets = releaseState?.status === 'ready' ? releaseState.assets : undefined;
+  const iosAsset = readyAssets?.iosIpa;
+  const winSetupAsset = readyAssets?.windowsSetup;
+  const winPortableAsset = readyAssets?.windowsPortable;
+
+  const tokenConfigBlock = (
+    <div className="pt-1">
+      <button
+        type="button"
+        onClick={() => setShowTokenInput((prev) => !prev)}
+        className="inline-flex items-center gap-1.5 font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"
+      >
+        <KeyRound className="w-3 h-3" />
+        <span>{showTokenInput ? 'Ocultar token de GitHub' : '¿Repo privado? Usar token'}</span>
+      </button>
+      {showTokenInput && (
+        <form onSubmit={handleSavePrivateToken} className="mt-2 flex items-center gap-1.5">
+          <input
+            type="password"
+            value={tokenDraft}
+            onChange={(e) => setTokenDraft(e.target.value)}
+            placeholder="github_pat_..."
+            aria-label="Token de lectura de GitHub"
+            className="flex-1 min-w-0 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1 font-mono text-[11px] text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary"
+          />
+          <button
+            type="submit"
+            className="px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-[11px] shrink-0"
+          >
+            Probar
+          </button>
+        </form>
+      )}
+    </div>
+  );
 
   const iosGuideModal =
     showIOSGuide && typeof document !== 'undefined'
@@ -170,7 +268,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
             onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setShowIOSGuide(false);
+              if (e.target === e.currentTarget && !downloadingAssetName) setShowIOSGuide(false);
             }}
           >
             <section
@@ -186,56 +284,150 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
+                  disabled={Boolean(downloadingAssetName)}
                   aria-label="Cerrar guía de instalación"
-                  className="inline-flex items-center justify-center w-7 h-7 rounded hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
+                  className="inline-flex items-center justify-center w-7 h-7 rounded hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest disabled:opacity-40"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </header>
 
-              <div className="px-5 py-4 flex flex-col gap-3 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <div className="px-5 py-4 flex flex-col gap-3 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-h-[75vh] overflow-y-auto">
                 <div className="flex flex-col gap-2">
-                  <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                    Descargar archivo CronoBlock.ipa
-                  </p>
-                  <a
-                    href={DOWNLOAD_LINKS.iosIpa}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>Descargar CronoBlock.ipa</span>
-                  </a>
-                  <p className="text-body-sm">
-                    Una vez descargado, instálalo en tu iPhone 13 con <strong>Sideloadly</strong>,{' '}
-                    <strong>AltStore</strong>, <strong>SideStore</strong> o <strong>Xcode</strong>.
-                  </p>
-                  <div className="flex items-center gap-3 text-[12px]">
-                    <a
-                      href={GITHUB_RELEASES_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-light-primary dark:text-dark-primary hover:underline font-label"
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                      Instalador CronoBlock.ipa
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void refreshReleaseAvailability()}
+                      disabled={releaseLoading || Boolean(downloadingAssetName)}
+                      className="inline-flex items-center gap-1 font-label text-[11px] text-light-primary dark:text-dark-primary hover:underline disabled:opacity-50"
                     >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>Ver Releases</span>
-                    </a>
-                    <a
-                      href={GITHUB_ACTIONS_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline font-label"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      <span>Ver compilación en Actions</span>
-                    </a>
+                      <RefreshCw className={`w-3 h-3 ${releaseLoading ? 'animate-spin' : ''}`} />
+                      <span>Comprobar</span>
+                    </button>
                   </div>
+
+                  {releaseLoading && (
+                    <div className="p-3 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center gap-2.5 text-body-sm">
+                      <Loader2 className="w-4 h-4 shrink-0 animate-spin text-light-primary dark:text-dark-primary" />
+                      <span>Verificando archivo CronoBlock.ipa en Releases...</span>
+                    </div>
+                  )}
+
+                  {!releaseLoading && iosAsset && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadVerifiedAsset(iosAsset)}
+                        disabled={Boolean(downloadingAssetName)}
+                        className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 disabled:opacity-60 font-label text-label-md transition-opacity"
+                      >
+                        {downloadingAssetName === iosAsset.name ? (
+                          <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                        ) : (
+                          <Download className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>
+                          {downloadingAssetName === iosAsset.name
+                            ? `Descargando (${assetProgress ?? 0}%)...`
+                            : `Descargar CronoBlock.ipa${
+                                iosAsset.size ? ` (${formatFileSize(iosAsset.size)})` : ''
+                              }`}
+                        </span>
+                      </button>
+                      <p className="text-body-sm">
+                        Instálalo en tu iPhone con <strong>Sideloadly</strong>,{' '}
+                        <strong>AltStore</strong>, <strong>SideStore</strong> o <strong>Xcode</strong>.
+                      </p>
+                    </>
+                  )}
+
+                  {!releaseLoading && !iosAsset && (
+                    <div className="p-3 rounded border border-category-leisure/40 bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-2.5">
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0 text-category-leisure mt-0.5" />
+                        <div className="text-[12px] leading-snug text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                          <p className="font-title text-[12px] text-light-on-surface dark:text-dark-on-surface">
+                            CronoBlock.ipa pendiente de publicación
+                          </p>
+                          <p className="mt-0.5">
+                            El APK ya viene incluido en esta web, mientras que el archivo{' '}
+                            <strong>.ipa</strong> de iPhone se compila en macOS con{' '}
+                            <strong>GitHub Actions</strong> tras sincronizar tu repositorio.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <a
+                          href={DOWNLOAD_LINKS.iosIpa}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 w-full px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-[11px] text-light-on-surface dark:text-dark-on-surface"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>Intentar descarga .ipa en GitHub</span>
+                        </a>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => void refreshReleaseAvailability()}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-[11px] text-light-on-surface dark:text-dark-on-surface"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          <span>Comprobar de nuevo</span>
+                        </button>
+                        <a
+                          href={GITHUB_ACTIONS_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-label text-[11px] text-light-primary dark:text-dark-primary hover:underline"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>Abrir Actions para compilar</span>
+                        </a>
+                      </div>
+                      {tokenConfigBlock}
+                    </div>
+                  )}
+
+                  {assetDownloadError && (
+                    <p className="text-[12px] text-light-error dark:text-dark-error">
+                      {assetDownloadError}
+                    </p>
+                  )}
+
+                  {iosAsset && (
+                    <div className="flex items-center gap-3 text-[12px]">
+                      <a
+                        href={GITHUB_RELEASES_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-light-primary dark:text-dark-primary hover:underline font-label"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>Ver Releases</span>
+                      </a>
+                      <a
+                        href={GITHUB_ACTIONS_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline font-label"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>Ver Actions</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
                   <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-                    Alternativa rápida sin PC (Safari)
+                    Instalación inmediata en iPhone (Safari)
                   </p>
                   <ol className="flex flex-col gap-1.5 mt-2 text-body-sm text-light-on-surface dark:text-dark-on-surface">
                     <li className="flex items-center gap-2">
@@ -263,7 +455,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
+                  disabled={Boolean(downloadingAssetName)}
+                  className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest disabled:opacity-40"
                 >
                   Cerrar
                 </button>
@@ -280,7 +473,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
           <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
             onMouseDown={(e) => {
-              if (e.target === e.currentTarget) setShowWindowsGuide(false);
+              if (e.target === e.currentTarget && !downloadingAssetName) {
+                setShowWindowsGuide(false);
+              }
             }}
           >
             <section
@@ -296,68 +491,208 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                 <button
                   type="button"
                   onClick={() => setShowWindowsGuide(false)}
+                  disabled={Boolean(downloadingAssetName)}
                   aria-label="Cerrar ventana de descarga Windows"
-                  className="inline-flex items-center justify-center w-7 h-7 rounded hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
+                  className="inline-flex items-center justify-center w-7 h-7 rounded hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest disabled:opacity-40"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </header>
 
-              <div className="px-5 py-4 flex flex-col gap-3 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                <p className="text-body-sm">
-                  Aplicación nativa para Windows 10/11 (64 bits) con acceso sin conexión y
-                  notificaciones de escritorio.
-                </p>
-
-                <div className="flex flex-col gap-2">
-                  <a
-                    href={DOWNLOAD_LINKS.windowsSetup}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-md transition-opacity"
+              <div className="px-5 py-4 flex flex-col gap-3 font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant max-h-[75vh] overflow-y-auto">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-body-sm">
+                    Aplicación de escritorio para Windows 10/11 (64 bits) sin conexión.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void refreshReleaseAvailability()}
+                    disabled={releaseLoading || Boolean(downloadingAssetName)}
+                    aria-label="Comprobar instaladores Windows"
+                    className="inline-flex items-center gap-1 font-label text-[11px] text-light-primary dark:text-dark-primary hover:underline shrink-0 disabled:opacity-50"
                   >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>Descargar Instalador (.exe)</span>
-                  </a>
-
-                  <a
-                    href={DOWNLOAD_LINKS.windowsPortable}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md transition-colors"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>Descargar Portable (.exe)</span>
-                  </a>
+                    <RefreshCw className={`w-3 h-3 ${releaseLoading ? 'animate-spin' : ''}`} />
+                    <span>Comprobar</span>
+                  </button>
                 </div>
 
-                <div className="flex items-center gap-3 pt-1 text-[12px]">
-                  <a
-                    href={GITHUB_RELEASES_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-light-primary dark:text-dark-primary hover:underline font-label"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    <span>Ver Releases</span>
-                  </a>
-                  <a
-                    href={GITHUB_ACTIONS_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline font-label"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    <span>Ver compilación en Actions</span>
-                  </a>
-                </div>
+                {releaseLoading && (
+                  <div className="p-3 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex items-center gap-2.5 text-body-sm">
+                    <Loader2 className="w-4 h-4 shrink-0 animate-spin text-light-primary dark:text-dark-primary" />
+                    <span>Comprobando instaladores (.exe) disponibles...</span>
+                  </div>
+                )}
+
+                {!releaseLoading && (winSetupAsset || winPortableAsset) && (
+                  <div className="flex flex-col gap-2">
+                    {winSetupAsset && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadVerifiedAsset(winSetupAsset)}
+                        disabled={Boolean(downloadingAssetName)}
+                        className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 disabled:opacity-60 font-label text-label-md transition-opacity"
+                      >
+                        {downloadingAssetName === winSetupAsset.name ? (
+                          <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                        ) : (
+                          <Download className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>
+                          {downloadingAssetName === winSetupAsset.name
+                            ? `Descargando (${assetProgress ?? 0}%)...`
+                            : `Descargar Instalador (.exe)${
+                                winSetupAsset.size ? ` · ${formatFileSize(winSetupAsset.size)}` : ''
+                              }`}
+                        </span>
+                      </button>
+                    )}
+
+                    {winPortableAsset && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadVerifiedAsset(winPortableAsset)}
+                        disabled={Boolean(downloadingAssetName)}
+                        className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest disabled:opacity-60 font-label text-label-md transition-colors"
+                      >
+                        {downloadingAssetName === winPortableAsset.name ? (
+                          <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                        ) : (
+                          <Download className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>
+                          {downloadingAssetName === winPortableAsset.name
+                            ? `Descargando (${assetProgress ?? 0}%)...`
+                            : `Descargar Portable (.exe)${
+                                winPortableAsset.size
+                                  ? ` · ${formatFileSize(winPortableAsset.size)}`
+                                  : ''
+                              }`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {!releaseLoading && !winSetupAsset && !winPortableAsset && (
+                  <div className="p-3 rounded border border-category-leisure/40 bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-2.5">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-category-leisure mt-0.5" />
+                      <div className="text-[12px] leading-snug text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        <p className="font-title text-[12px] text-light-on-surface dark:text-dark-on-surface">
+                          El instalador .exe se compila en GitHub Actions
+                        </p>
+                        <p className="mt-0.5">
+                          El APK ya viene incluido en esta web; el ejecutable <strong>.exe</strong>{' '}
+                          se genera en <strong>GitHub Actions</strong> tras sincronizar cambios (o
+                          ejecutando <code className="font-mono">npm run build:win</code> en tu PC).
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <a
+                        href={DOWNLOAD_LINKS.windowsSetup}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 w-full px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-[11px] text-light-on-surface dark:text-dark-on-surface"
+                      >
+                        <Download className="w-3.5 h-3.5 shrink-0" />
+                        <span>Intentar descarga .exe en GitHub</span>
+                      </a>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => void refreshReleaseAvailability()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-[11px] text-light-on-surface dark:text-dark-on-surface"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Comprobar de nuevo</span>
+                      </button>
+                      <a
+                        href={GITHUB_ACTIONS_URL}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-label text-[11px] text-light-primary dark:text-dark-primary hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        <span>Abrir Actions para compilar</span>
+                      </a>
+                    </div>
+                    {tokenConfigBlock}
+                  </div>
+                )}
+
+                {assetDownloadError && (
+                  <p className="text-[12px] text-light-error dark:text-dark-error">
+                    {assetDownloadError}
+                  </p>
+                )}
+
+                {!isInstalled && (
+                  <div className="pt-2.5 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-2">
+                    <p className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                      Instalar app de escritorio ahora (sin esperar)
+                    </p>
+                    {isInstallable ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowWindowsGuide(false);
+                          void install();
+                        }}
+                        className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2 rounded border border-light-primary/50 dark:border-dark-primary/50 bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary hover:bg-light-primary/18 dark:hover:bg-dark-primary/25 font-label text-label-md transition-colors"
+                      >
+                        <Monitor className="w-4 h-4 shrink-0" />
+                        <span>Instalar ventana de escritorio en Windows</span>
+                      </button>
+                    ) : (
+                      typeof window !== 'undefined' && (
+                        <a
+                          href={window.location.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-2 w-full px-3.5 py-2 rounded border border-light-primary/50 dark:border-dark-primary/50 bg-light-primary/10 dark:bg-dark-primary/15 text-light-primary dark:text-dark-primary hover:bg-light-primary/18 dark:hover:bg-dark-primary/25 font-label text-label-md transition-colors"
+                        >
+                          <ExternalLink className="w-4 h-4 shrink-0" />
+                          <span>Abrir en pestaña para instalar en Windows</span>
+                        </a>
+                      )
+                    )}
+                  </div>
+                )}
+
+                {(winSetupAsset || winPortableAsset) && (
+                  <div className="flex items-center gap-3 pt-1 text-[12px]">
+                    <a
+                      href={GITHUB_RELEASES_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-light-primary dark:text-dark-primary hover:underline font-label"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Ver Releases</span>
+                    </a>
+                    <a
+                      href={GITHUB_ACTIONS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline font-label"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Ver Actions</span>
+                    </a>
+                  </div>
+                )}
               </div>
 
               <footer className="px-5 py-3 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline-variant flex justify-end">
                 <button
                   type="button"
                   onClick={() => setShowWindowsGuide(false)}
-                  className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
+                  disabled={Boolean(downloadingAssetName)}
+                  className="px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-label text-label-md hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest disabled:opacity-40"
                 >
                   Cerrar
                 </button>
@@ -579,10 +914,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
       {windowsGuideModal}
       <UpdateModal
         isOpen={showUpdateModal}
-        onClose={() => setShowUpdateModal(false)}
-        onUpdateDetected={(res) => {
-          setAvailableUpdate(res.status === 'update-available' ? res : null);
-        }}
+        onClose={handleCloseUpdateModal}
+        onUpdateDetected={handleUpdateDetected}
       />
     </>
   );

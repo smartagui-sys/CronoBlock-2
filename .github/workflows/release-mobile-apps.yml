@@ -59,11 +59,14 @@ jobs:
 
       - name: Instalar dependencias y compilar .exe
         shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
           rm -rf public/CronoBlock.apk public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
           npx electron-builder --win --publish never
+          ls -lh release-win
 
       - name: Subir artefactos Windows (.exe)
         uses: actions/upload-artifact@v4
@@ -149,6 +152,8 @@ jobs:
             -archivePath "${{ runner.temp }}/CronoBlock.xcarchive" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             ENABLE_USER_SCRIPT_SANDBOXING=NO \
@@ -193,6 +198,8 @@ jobs:
           tag_name: latest
           name: CronoBlock v1.3.0 — Windows, iOS y Android
           make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: false
           body: |
             ## Descargar CronoBlock
             - **Windows (.exe):** descarga `CronoBlock-Setup.exe` (instalador) o `CronoBlock-Portable.exe` (sin instalar).
