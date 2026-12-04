@@ -634,7 +634,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
                 )}
               </div>
 
-              {/* Block Photos (Google Photos & Local) */}
+              {/* Block Photos (Local & Saved) */}
               {onRequestPhotos && (
                 <div className="flex flex-col gap-2 pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
                   <div className="flex items-center justify-between gap-2">
@@ -657,7 +657,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
                       className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md whitespace-nowrap"
                     >
                       <ImagePlus className="w-3.5 h-3.5" />
-                      <span>Elegir de Google Fotos</span>
+                      <span>Agregar fotos</span>
                     </button>
                   </div>
 

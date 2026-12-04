@@ -39,14 +39,7 @@ import { AgendaView } from './components/AgendaView';
 import { SummaryView } from './components/SummaryView';
 import { BlockModal } from './components/BlockModal';
 import { BlockInfoModal } from './components/BlockInfoModal';
-import { GooglePhotosPickerModal } from './components/GooglePhotosPickerModal';
-import {
-  getAccessToken,
-  getCurrentGoogleUser,
-  googleSignIn,
-  googleSignOut,
-  initGoogleAuth,
-} from './utils/googleAuth';
+import { LocalPhotosModal } from './components/LocalPhotosModal';
 import {
   CustomThemePreferences,
   DEFAULT_THEME_PREFERENCES,
@@ -209,18 +202,8 @@ export default function App() {
   }, []);
 
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
-  const [googleUserEmail, setGoogleUserEmail] = useState<string | null>(null);
-  const [isGoogleConnected, setIsGoogleConnected] = useState(false);
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
   const photoPickerCallbackRef = useRef<((added: BlockPhoto[]) => void) | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = initGoogleAuth((user, hasToken) => {
-      setGoogleUserEmail(user?.email ?? null);
-      setIsGoogleConnected(Boolean(user && hasToken));
-    });
-    return unsubscribe;
-  }, []);
 
   const [modalState, setModalState] = useState<ModalState>({
     isOpen: false,
@@ -605,13 +588,6 @@ export default function App() {
     );
   };
 
-  const refreshGoogleAuthState = useCallback(() => {
-    const user = getCurrentGoogleUser();
-    const token = getAccessToken();
-    setGoogleUserEmail(user?.email ?? null);
-    setIsGoogleConnected(Boolean(user && token));
-  }, []);
-
   const handleRequestPhotos = useCallback((onPicked: (added: BlockPhoto[]) => void) => {
     photoPickerCallbackRef.current = onPicked;
     setIsPhotoPickerOpen(true);
@@ -645,24 +621,6 @@ export default function App() {
       })
     );
   }, []);
-
-  const handleConnectGooglePhotos = async () => {
-    try {
-      const { user } = await googleSignIn();
-      setGoogleUserEmail(user.email ?? null);
-      setIsGoogleConnected(true);
-      setToast({ message: 'Google Fotos conectado correctamente' });
-    } catch {
-      setToast({ message: 'No se pudo conectar con Google Fotos' });
-    }
-  };
-
-  const handleDisconnectGooglePhotos = async () => {
-    await googleSignOut();
-    setGoogleUserEmail(null);
-    setIsGoogleConnected(false);
-    setToast({ message: 'Sesión de Google Fotos desconectada' });
-  };
 
   const handleMoveBlock = (
     id: string,
@@ -840,10 +798,6 @@ export default function App() {
           onTestNotification={handleTestNotification}
           onClearNotifications={() => setNotificationHistory([])}
           onSelectNotificationBlock={handleSelectNotificationBlock}
-          isGoogleConnected={isGoogleConnected}
-          googleUserEmail={googleUserEmail}
-          onConnectGooglePhotos={handleConnectGooglePhotos}
-          onDisconnectGooglePhotos={handleDisconnectGooglePhotos}
         />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
@@ -1009,12 +963,9 @@ export default function App() {
         onRequestPhotos={handleRequestPhotos}
       />
 
-      {/* Google Photos Picker Modal */}
-      <GooglePhotosPickerModal
+      {/* Local Photos Picker Modal */}
+      <LocalPhotosModal
         isOpen={isPhotoPickerOpen}
-        isGoogleConnected={isGoogleConnected}
-        googleUserEmail={googleUserEmail}
-        onAuthUpdated={refreshGoogleAuthState}
         onClose={() => {
           setIsPhotoPickerOpen(false);
           photoPickerCallbackRef.current = null;

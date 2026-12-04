@@ -285,7 +285,7 @@ export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
             )}
           </div>
 
-          {/* Photos attached from Google Photos or device */}
+          {/* Local photos attached */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -299,7 +299,7 @@ export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
                 className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
               >
                 <ImagePlus className="w-3.5 h-3.5" />
-                <span>+ Google Fotos</span>
+                <span>+ Agregar foto</span>
               </button>
             </div>
 
@@ -517,19 +517,11 @@ export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
               alt={activeLightboxPhoto.caption || 'Foto del bloque'}
               className="max-w-full max-h-[75vh] object-contain rounded shadow-2xl"
             />
-            <div className="flex items-center gap-2 text-white/90 font-body text-body-sm">
-              <span>
-                {activeLightboxPhoto.source === 'google-photos'
-                  ? 'Google Fotos'
-                  : 'Dispositivo'}
-              </span>
-              {activeLightboxPhoto.caption && (
-                <>
-                  <span>·</span>
-                  <span>{activeLightboxPhoto.caption}</span>
-                </>
-              )}
-            </div>
+            {activeLightboxPhoto.caption && (
+              <div className="flex items-center gap-2 text-white/90 font-body text-body-sm">
+                <span>{activeLightboxPhoto.caption}</span>
+              </div>
+            )}
           </div>
         </div>
       )}
