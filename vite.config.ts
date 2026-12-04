@@ -51,8 +51,8 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['assets/aistudio/**'],
-          navigateFallbackDenylist: [/\.apk$/i, /version\.json$/i],
+          globIgnores: ['assets/aistudio/**', '*.apk', '*.exe'],
+          navigateFallbackDenylist: [/\.apk$/i, /\.exe$/i, /version\.json$/i],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

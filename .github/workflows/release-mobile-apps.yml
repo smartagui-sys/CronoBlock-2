@@ -27,7 +27,7 @@ jobs:
 
       - name: Compilar WebBundle ligero para actualización en app
         run: |
-          rm -rf public/CronoBlock.apk public/assets/aistudio
+          rm -rf public/CronoBlock.apk public/CronoBlock.exe public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
           rm -f dist/CronoBlock.apk

@@ -37,7 +37,6 @@ import { WeekGrid } from './components/WeekGrid';
 import { AgendaView } from './components/AgendaView';
 import { SummaryView } from './components/SummaryView';
 import { BlockModal } from './components/BlockModal';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   CustomThemePreferences,
   DEFAULT_THEME_PREFERENCES,
@@ -773,10 +772,9 @@ export default function App() {
               </div>
             </div>
 
-            {/* Search, Priority Filters & Mobile Install */}
+            {/* Search & Priority Filters */}
             {activeView !== 'summary' && (
               <div className="flex flex-wrap items-center gap-2.5">
-                <PWAInstallButton compact />
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-light-outline dark:text-dark-outline pointer-events-none" />
                   <input

@@ -35,7 +35,6 @@ import {
 } from '../utils/themeUtils';
 import { BrowserPermissionState } from '../utils/notificationUtils';
 import { QUICK_TEMPLATES } from '../data/initialBlocks';
-import { PWAInstallButton } from './PWAInstallButton';
 import { ColorWheelModal } from './ColorWheelModal';
 
 interface SidebarProps {
@@ -353,11 +352,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 : browserPermission === 'denied'
                 ? 'Permiso del navegador bloqueado; recibirás avisos dentro de la app.'
                 : browserPermission === 'unsupported'
-                ? 'En iPhone/iPad, instala la app en pantalla de inicio para recibir notificaciones.'
+                ? 'Las notificaciones del sistema no están disponibles en este navegador; verás avisos dentro de CronoBlock.'
                 : 'Avisos activos en la app. Pulsa para permitir también en tu teléfono o PC.'}
             </p>
-
-            <PWAInstallButton />
           </div>
 
           {notificationHistory.length > 0 && (
