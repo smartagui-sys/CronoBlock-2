@@ -1,7 +1,7 @@
 {
-  "version": "1.3.6",
-  "versionCode": 9,
+  "version": "1.3.7",
+  "versionCode": 10,
   "releasedAt": "2026-12-04",
   "bundleAsset": "CronoBlock-WebBundle.zip",
-  "notes": "Correcciones en sincronización en la nube, manejo de errores en tiempo real y mejoras visuales."
+  "notes": "Sincronización de cuenta entre dispositivos y publicación acelerada en GitHub Releases."
 }

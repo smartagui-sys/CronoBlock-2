@@ -25,10 +25,20 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Cachear dependencias npm
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: Compilar WebBundle ligero para actualización en app
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: |
           rm -rf public/assets/aistudio
-          npm install --legacy-peer-deps
+          npm install --legacy-peer-deps --prefer-offline
           npm run build
           rm -rf dist/assets/aistudio
           cp public/version.json dist/version.json
@@ -43,6 +53,66 @@ jobs:
             public/version.json
           retention-days: 30
 
+  publish-release:
+    name: Crear Release rápido en GitHub
+    needs: [build-web-bundle]
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      notes: ${{ steps.meta.outputs.notes }}
+
+    steps:
+      - name: Leer versión y notas de actualización
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            public/version.json
+            package.json
+
+      - name: Configurar metadatos del Release
+        id: meta
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            let ver = pkg.version || "1.3.0";
+            let notes = "Actualización de CronoBlock.";
+            if (fs.existsSync("public/version.json")) {
+              const v = JSON.parse(fs.readFileSync("public/version.json", "utf8"));
+              if (v.version) ver = String(v.version).replace(/^v/i, "");
+              if (v.notes) notes = String(v.notes);
+            }
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `version=${ver}\nnotes<<__NOTES_EOF__\n${notes}\n__NOTES_EOF__\n`
+            );
+          '
+
+      - name: Descargar WebBundle
+        uses: actions/download-artifact@v4
+        with:
+          name: CronoBlock-WebBundle
+          path: release-assets
+
+      - name: Publicar Release v${{ steps.meta.outputs.version }} en GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: CronoBlock v${{ steps.meta.outputs.version }} — Windows, iOS y Android
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: false
+          body: |
+            ### Novedades de v${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.notes }}
+
+            ## Descargar CronoBlock
+            - **Windows (.exe):** descarga `CronoBlock-Setup.exe` (instalador), `CronoBlock-Portable.exe` (Electron portátil) o `CronoBlock.exe` (ejecutable directo ligero).
+            - **iOS (iPhone / iPad):** descarga `CronoBlock.ipa` e instálalo con Sideloadly, AltStore o Xcode.
+            - **Android (.apk):** descarga `CronoBlock.apk` y ábrelo en tu teléfono para instalar.
+            - **Actualización rápida en app:** `CronoBlock-WebBundle.zip` + `version.json` para actualizar al instante sin abrir el navegador.
+          files: release-assets/*
+
   build-windows:
     name: Compilar Windows (.exe)
     runs-on: windows-latest
@@ -56,13 +126,24 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Cachear npm y Electron Builder
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/AppData/Local/npm-cache
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: win-electron-${{ hashFiles('package.json') }}
+          restore-keys: |
+            win-electron-
+
       - name: Instalar dependencias y compilar .exe
         shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
           rm -rf public/assets/aistudio
-          npm install --legacy-peer-deps
+          npm install --legacy-peer-deps --prefer-offline
           npm run build
           npx electron-builder --win --publish never
           ls -lh release-win downloads/windows
@@ -96,10 +177,23 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Configurar caché de Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cachear dependencias npm
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: Instalar dependencias y compilar web para Android
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: |
           rm -rf public/assets/aistudio
-          npm install --legacy-peer-deps
+          npm install --legacy-peer-deps --prefer-offline
           npm run build
           npx cap sync android
 
@@ -117,6 +211,43 @@ jobs:
           path: CronoBlock.apk
           retention-days: 30
 
+  attach-windows-android:
+    name: Adjuntar Windows (.exe) y Android (.apk)
+    needs: [publish-release, build-windows, build-android]
+    if: always() && needs.publish-release.result == 'success' && (needs.build-windows.result == 'success' || needs.build-android.result == 'success')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar binario Windows (.exe)
+        if: needs.build-windows.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: CronoBlock-Windows-EXE
+          path: release-assets
+
+      - name: Descargar binario Android (.apk)
+        if: needs.build-android.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: CronoBlock-Android-APK
+          path: release-assets
+
+      - name: Preparar ejecutables
+        run: |
+          find release-assets -mindepth 2 -type f \( -name "*.exe" -o -name "*.apk" \) -exec mv -n {} release-assets/ \;
+          ls -lh release-assets
+
+      - name: Adjuntar Windows y Android al Release v${{ needs.publish-release.outputs.version }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.publish-release.outputs.version }}
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: false
+          files: |
+            release-assets/*.exe
+            release-assets/*.apk
+
   build-ios:
     name: Compilar iOS (.ipa)
     runs-on: macos-latest
@@ -130,10 +261,22 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Cachear npm y CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ios/App/Pods
+          key: ios-deps-${{ hashFiles('package.json', 'ios/App/Podfile') }}
+          restore-keys: |
+            ios-deps-
+
       - name: Instalar dependencias y compilar web para iOS
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: |
           rm -rf public/assets/aistudio
-          npm install --legacy-peer-deps
+          npm install --legacy-peer-deps --prefer-offline
           npm run build
           npx cap sync ios
 
@@ -173,66 +316,24 @@ jobs:
           path: CronoBlock.ipa
           retention-days: 30
 
-  publish-release:
-    name: Publicar descargas en Releases
-    needs: [build-web-bundle, build-windows, build-android, build-ios]
-    if: always() && (needs.build-web-bundle.result == 'success' || needs.build-windows.result == 'success' || needs.build-android.result == 'success' || needs.build-ios.result == 'success')
+  attach-ios:
+    name: Adjuntar iOS (.ipa)
+    needs: [publish-release, attach-windows-android, build-ios]
+    if: always() && needs.publish-release.result == 'success' && needs.build-ios.result == 'success'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Leer versión y notas de actualización
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            public/version.json
-            package.json
-
-      - name: Configurar metadatos del Release
-        id: meta
-        run: |
-          node -e '
-            const fs = require("fs");
-            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-            let ver = pkg.version || "1.3.0";
-            let notes = "Actualización de CronoBlock.";
-            if (fs.existsSync("public/version.json")) {
-              const v = JSON.parse(fs.readFileSync("public/version.json", "utf8"));
-              if (v.version) ver = String(v.version).replace(/^v/i, "");
-              if (v.notes) notes = String(v.notes);
-            }
-            fs.appendFileSync(
-              process.env.GITHUB_OUTPUT,
-              `version=${ver}\nnotes<<__NOTES_EOF__\n${notes}\n__NOTES_EOF__\n`
-            );
-          '
-
-      - name: Descargar binarios compilados
+      - name: Descargar CronoBlock.ipa
         uses: actions/download-artifact@v4
         with:
-          merge-multiple: true
+          name: CronoBlock-iOS-IPA
           path: release-assets
 
-      - name: Preparar archivos para Release
-        run: |
-          find release-assets -mindepth 2 -type f \( -name "*.exe" -o -name "*.apk" -o -name "*.ipa" -o -name "*.zip" -o -name "version.json" \) -exec mv -n {} release-assets/ \;
-          find release-assets -mindepth 1 -type d -exec rm -rf {} +
-          ls -lh release-assets
-
-      - name: Publicar Release v${{ steps.meta.outputs.version }} en GitHub Releases
+      - name: Adjuntar iOS al Release v${{ needs.publish-release.outputs.version }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.meta.outputs.version }}
-          name: CronoBlock v${{ steps.meta.outputs.version }} — Windows, iOS y Android
+          tag_name: v${{ needs.publish-release.outputs.version }}
           make_latest: true
           overwrite_files: true
           fail_on_unmatched_files: false
-          body: |
-            ### Novedades de v${{ steps.meta.outputs.version }}
-            ${{ steps.meta.outputs.notes }}
-
-            ## Descargar CronoBlock
-            - **Windows (.exe):** descarga `CronoBlock-Setup.exe` (instalador), `CronoBlock-Portable.exe` (Electron portátil) o `CronoBlock.exe` (ejecutable directo ligero).
-            - **iOS (iPhone / iPad):** descarga `CronoBlock.ipa` e instálalo con Sideloadly, AltStore o Xcode.
-            - **Android (.apk):** descarga `CronoBlock.apk` y ábrelo en tu teléfono para instalar.
-            - **Actualización rápida en app:** `CronoBlock-WebBundle.zip` + `version.json` para actualizar al instante sin abrir el navegador.
-          files: release-assets/*
+          files: release-assets/*.ipa

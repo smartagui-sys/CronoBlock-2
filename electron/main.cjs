@@ -14,8 +14,8 @@ const fs = require('fs');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 
-const BUNDLED_VERSION = '1.3.6';
-const BUNDLED_VERSION_CODE = 9;
+const BUNDLED_VERSION = '1.3.7';
+const BUNDLED_VERSION_CODE = 10;
 const BUNDLED_DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.join(__dirname, 'icon.ico');
 
