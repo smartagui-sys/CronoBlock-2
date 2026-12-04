@@ -4,6 +4,8 @@ import {
   BellOff,
   ChevronLeft,
   ChevronRight,
+  Image as ImageIcon,
+  LogOut,
   Moon,
   Palette,
   RotateCcw,
@@ -36,6 +38,7 @@ import {
 import { BrowserPermissionState } from '../utils/notificationUtils';
 import { QUICK_TEMPLATES } from '../data/initialBlocks';
 import { ColorWheelModal } from './ColorWheelModal';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface SidebarProps {
   weekStart: string;
@@ -63,6 +66,10 @@ interface SidebarProps {
   onTestNotification: () => void;
   onClearNotifications: () => void;
   onSelectNotificationBlock: (blockId: string) => void;
+  isGoogleConnected: boolean;
+  googleUserEmail?: string | null;
+  onConnectGooglePhotos: () => void;
+  onDisconnectGooglePhotos: () => void;
 }
 
 const MINI_WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -93,6 +100,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTestNotification,
   onClearNotifications,
   onSelectNotificationBlock,
+  isGoogleConnected,
+  googleUserEmail,
+  onConnectGooglePhotos,
+  onDisconnectGooglePhotos,
 }) => {
   const initialDate = parseISODate(weekStart);
   const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>({
@@ -402,6 +413,52 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   );
                 })}
               </div>
+            </div>
+          )}
+        </section>
+
+        {/* Google Photos Connection */}
+        <section className="p-5 border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <div className="flex items-center gap-1.5">
+              <ImageIcon className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary" />
+              <h2 className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
+                Google Fotos
+              </h2>
+            </div>
+            {isGoogleConnected && (
+              <span className="font-label text-[11px] text-[#059669] dark:text-category-training">
+                Conectado
+              </span>
+            )}
+          </div>
+
+          {isGoogleConnected ? (
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-lowest dark:bg-dark-surface-container">
+              <span className="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface truncate">
+                {googleUserEmail || 'Cuenta conectada'}
+              </span>
+              <button
+                type="button"
+                onClick={onDisconnectGooglePhotos}
+                title="Desconectar Google Fotos"
+                aria-label="Desconectar Google Fotos"
+                className="inline-flex items-center gap-1 text-[11px] font-label text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-error dark:hover:text-dark-error shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Salir</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-snug">
+                Conecta tu cuenta para poner fotos en tus bloques.
+              </p>
+              <GoogleSignInButton
+                onClick={onConnectGooglePhotos}
+                label="Conectar con Google Fotos"
+                className="w-full text-xs"
+              />
             </div>
           )}
         </section>

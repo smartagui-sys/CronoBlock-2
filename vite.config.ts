@@ -52,7 +52,7 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['assets/aistudio/**'],
-          navigateFallbackDenylist: [/version\.json$/i],
+          navigateFallbackDenylist: [/^\/api\//, /version\.json$/i],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

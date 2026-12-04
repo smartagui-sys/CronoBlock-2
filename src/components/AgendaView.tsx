@@ -10,6 +10,7 @@ import {
   timeToMinutes,
 } from '../utils/timeUtils';
 import { BlockIcon } from './BlockIcon';
+import { StoredPhotoImage } from './StoredPhotoImage';
 
 interface AgendaViewProps {
   weekDays: WeekDayInfo[];
@@ -192,6 +193,23 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             <p className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-1 line-clamp-2">
                               {block.note}
                             </p>
+                          )}
+                          {block.photos && block.photos.length > 0 && (
+                            <div className="flex items-center gap-1.5 mt-2">
+                              {block.photos.slice(0, 4).map((photo) => (
+                                <StoredPhotoImage
+                                  key={photo.id}
+                                  photoId={photo.id}
+                                  alt={photo.caption || block.title}
+                                  className="w-9 h-9 rounded object-cover border border-light-outline-variant/60 dark:border-dark-outline-variant/60 shrink-0"
+                                />
+                              ))}
+                              {block.photos.length > 4 && (
+                                <span className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                  +{block.photos.length - 4}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>

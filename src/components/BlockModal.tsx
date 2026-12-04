@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Check, Copy, MapPin, Plus, Repeat, X } from 'lucide-react';
+import { Bell, Check, Copy, ImagePlus, MapPin, Plus, Repeat, X } from 'lucide-react';
 import {
   BlockIconId,
+  BlockPhoto,
   BlockVisualStyle,
   CategoryId,
   PriorityLevel,
@@ -10,6 +11,7 @@ import {
   SubtaskItem,
   TimeBlock,
 } from '../types/schedule';
+import { StoredPhotoImage } from './StoredPhotoImage';
 import {
   BLOCK_COLOR_SWATCHES,
   CATEGORIES,
@@ -35,6 +37,7 @@ interface BlockModalProps {
   ) => void;
   onDelete?: (id: string) => void;
   onDuplicate?: (blockData: Omit<TimeBlock, 'id'>) => void;
+  onRequestPhotos?: (onPicked: (added: BlockPhoto[]) => void) => void;
 }
 
 const START_TIME_OPTIONS = getTimeOptions(6, 22, true, 15);
@@ -62,6 +65,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
   onSave,
   onDelete,
   onDuplicate,
+  onRequestPhotos,
 }) => {
   const [title, setTitle] = useState(initialBlock.title);
   const [dayIndex, setDayIndex] = useState(initialBlock.dayIndex);
@@ -82,6 +86,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
   const [location, setLocation] = useState<string>(initialBlock.location ?? '');
   const [subtasks, setSubtasks] = useState<SubtaskItem[]>(initialBlock.subtasks ?? []);
   const [newSubtaskText, setNewSubtaskText] = useState('');
+  const [photos, setPhotos] = useState<BlockPhoto[]>(initialBlock.photos ?? []);
   const [repeatPattern, setRepeatPattern] = useState<RepeatPattern>('none');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -104,6 +109,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
       setLocation(initialBlock.location ?? '');
       setSubtasks(initialBlock.subtasks ?? []);
       setNewSubtaskText('');
+      setPhotos(initialBlock.photos ?? []);
       setRepeatPattern('none');
       setErrorMsg(null);
       setTimeout(() => {
@@ -178,6 +184,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
     icon,
     location: location.trim() || undefined,
     subtasks: subtasks.length > 0 ? subtasks : undefined,
+    photos: photos.length > 0 ? photos : undefined,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -626,6 +633,78 @@ export const BlockModal: React.FC<BlockModalProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Block Photos (Google Photos & Local) */}
+              {onRequestPhotos && (
+                <div className="flex flex-col gap-2 pt-1 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Fotos ({photos.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onRequestPhotos((added) => {
+                          setPhotos((prev) => {
+                            const existingIds = new Set(prev.map((p) => p.id));
+                            return [
+                              ...prev,
+                              ...added.filter((a) => !existingIds.has(a.id)),
+                            ];
+                          });
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-primary dark:text-dark-primary hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md whitespace-nowrap"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5" />
+                      <span>Elegir de Google Fotos</span>
+                    </button>
+                  </div>
+
+                  {photos.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {photos.map((photo) => (
+                        <div
+                          key={photo.id}
+                          className="relative rounded border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden flex flex-col"
+                        >
+                          <div className="relative aspect-[4/3] w-full overflow-hidden">
+                            <StoredPhotoImage
+                              photoId={photo.id}
+                              alt={photo.caption || 'Foto del bloque'}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+                              }
+                              aria-label="Quitar foto"
+                              className="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white hover:bg-black flex items-center justify-center"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            value={photo.caption ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setPhotos((prev) =>
+                                prev.map((p) =>
+                                  p.id === photo.id ? { ...p, caption: val } : p
+                                )
+                              );
+                            }}
+                            placeholder="Descripción..."
+                            className="w-full px-2 py-1 text-[11px] font-body bg-transparent text-light-on-surface dark:text-dark-on-surface placeholder:text-light-outline dark:placeholder:text-dark-outline border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 focus:outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Quick Note */}

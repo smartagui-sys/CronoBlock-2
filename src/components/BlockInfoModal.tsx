@@ -1,19 +1,22 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   ExternalLink,
   Flag,
+  ImagePlus,
   MapPin,
   Pencil,
   Trash2,
   X,
 } from 'lucide-react';
-import { TimeBlock } from '../types/schedule';
+import { BlockPhoto, TimeBlock } from '../types/schedule';
 import {
   CATEGORIES,
   PRIORITY_LABELS,
@@ -24,6 +27,7 @@ import {
 } from '../utils/timeUtils';
 import { getReminderLabel } from '../utils/notificationUtils';
 import { BlockIcon } from './BlockIcon';
+import { StoredPhotoImage } from './StoredPhotoImage';
 
 interface BlockInfoModalProps {
   block: TimeBlock | null;
@@ -34,6 +38,9 @@ interface BlockInfoModalProps {
   onToggleSubtask: (blockId: string, subtaskId: string) => void;
   onDuplicate: (block: TimeBlock) => void;
   onDelete: (id: string) => void;
+  onRequestPhotos: (onPicked: (added: BlockPhoto[]) => void) => void;
+  onAddPhotosToBlock: (blockId: string, added: BlockPhoto[]) => void;
+  onRemovePhotoFromBlock: (blockId: string, photoId: string) => void;
 }
 
 export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
@@ -45,17 +52,42 @@ export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
   onToggleSubtask,
   onDuplicate,
   onDelete,
+  onRequestPhotos,
+  onAddPhotosToBlock,
+  onRemovePhotoFromBlock,
 }) => {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLightboxIndex(null);
+  }, [block?.id]);
+
   useEffect(() => {
     if (!block) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        if (lightboxIndex !== null) {
+          setLightboxIndex(null);
+        } else {
+          onClose();
+        }
+      } else if (lightboxIndex !== null && block.photos && block.photos.length > 1) {
+        if (e.key === 'ArrowRight') {
+          setLightboxIndex((prev) =>
+            prev === null ? null : (prev + 1) % block.photos!.length
+          );
+        } else if (e.key === 'ArrowLeft') {
+          setLightboxIndex((prev) =>
+            prev === null
+              ? null
+              : (prev - 1 + block.photos!.length) % block.photos!.length
+          );
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [block, onClose]);
+  }, [block, lightboxIndex, onClose]);
 
   if (!block) return null;
 
@@ -70,7 +102,11 @@ export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
   const reminderLabel = getReminderLabel(block.reminderMinutes);
   const subtasks = block.subtasks ?? [];
   const doneSubtasks = subtasks.filter((s) => s.done).length;
+  const photos = block.photos ?? [];
   const hasLocationUrl = Boolean(block.location && /^https?:\/\//i.test(block.location.trim()));
+
+  const activeLightboxPhoto =
+    lightboxIndex !== null && photos[lightboxIndex] ? photos[lightboxIndex] : null;
 
   return (
     <div
@@ -249,6 +285,76 @@ export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
             )}
           </div>
 
+          {/* Photos attached from Google Photos or device */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Fotos de referencia {photos.length > 0 ? `(${photos.length})` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onRequestPhotos((added) => onAddPhotosToBlock(block.id, added))
+                }
+                className="inline-flex items-center gap-1 font-label text-label-md text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
+              >
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>+ Google Fotos</span>
+              </button>
+            </div>
+
+            {photos.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {photos.map((photo, idx) => (
+                  <div
+                    key={photo.id}
+                    className="group relative rounded border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setLightboxIndex(idx)}
+                      className="block w-full aspect-[4/3] overflow-hidden focus:outline-none"
+                    >
+                      <StoredPhotoImage
+                        photoId={photo.id}
+                        alt={photo.caption || 'Foto del bloque'}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-150"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRemovePhotoFromBlock(block.id, photo.id)}
+                      aria-label="Quitar foto del bloque"
+                      className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 text-white opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center justify-center"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                    {photo.caption && (
+                      <div className="px-2 py-1 text-[11px] font-body text-light-on-surface-variant dark:text-dark-on-surface-variant truncate border-t border-light-outline-variant/40 dark:border-dark-outline-variant/40">
+                        {photo.caption}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded border border-dashed border-light-outline-variant/70 dark:border-dark-outline-variant/70 px-3.5 py-3 flex items-center justify-between gap-2">
+                <span className="font-body text-body-sm text-light-outline dark:text-dark-outline">
+                  Adjunta fotos de lo que vas a hacer o querés hacer.
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRequestPhotos((added) => onAddPhotosToBlock(block.id, added))
+                  }
+                  className="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline shrink-0"
+                >
+                  Agregar foto
+                </button>
+              </div>
+            )}
+          </div>
+
           {/* Subtasks checklist (interactive directly from info view) */}
           {subtasks.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -358,6 +464,75 @@ export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
           </div>
         </footer>
       </section>
+
+      {/* Photo Lightbox Overlay */}
+      {activeLightboxPhoto && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/85"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setLightboxIndex(null);
+            }
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxIndex(null)}
+            aria-label="Cerrar foto ampliada"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          {photos.length > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxIndex(
+                    ((lightboxIndex ?? 0) - 1 + photos.length) % photos.length
+                  )
+                }
+                aria-label="Foto anterior"
+                className="absolute left-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxIndex(((lightboxIndex ?? 0) + 1) % photos.length)
+                }
+                aria-label="Siguiente foto"
+                className="absolute right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </>
+          )}
+
+          <div className="max-w-3xl max-h-[85vh] flex flex-col items-center gap-3">
+            <StoredPhotoImage
+              photoId={activeLightboxPhoto.id}
+              alt={activeLightboxPhoto.caption || 'Foto del bloque'}
+              className="max-w-full max-h-[75vh] object-contain rounded shadow-2xl"
+            />
+            <div className="flex items-center gap-2 text-white/90 font-body text-body-sm">
+              <span>
+                {activeLightboxPhoto.source === 'google-photos'
+                  ? 'Google Fotos'
+                  : 'Dispositivo'}
+              </span>
+              {activeLightboxPhoto.caption && (
+                <>
+                  <span>·</span>
+                  <span>{activeLightboxPhoto.caption}</span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

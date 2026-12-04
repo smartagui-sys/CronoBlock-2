@@ -27,6 +27,14 @@ export interface SubtaskItem {
   done: boolean;
 }
 
+export interface BlockPhoto {
+  id: string;
+  caption?: string;
+  source: 'google-photos' | 'local';
+  addedAt: string;
+  mimeType?: string;
+}
+
 export interface TimeBlock {
   id: string;
   title: string;
@@ -44,6 +52,7 @@ export interface TimeBlock {
   icon?: BlockIconId;
   location?: string;
   subtasks?: SubtaskItem[];
+  photos?: BlockPhoto[];
 }
 
 export interface AppNotification {

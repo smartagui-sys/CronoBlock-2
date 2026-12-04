@@ -3,6 +3,7 @@ import { Bell, Check, ChevronLeft, ChevronRight, Clock, Search, X } from 'lucide
 import { INITIAL_BLOCKS } from './data/initialBlocks';
 import {
   AppNotification,
+  BlockPhoto,
   BlockTemplate,
   CategoryId,
   PriorityLevel,
@@ -38,6 +39,14 @@ import { AgendaView } from './components/AgendaView';
 import { SummaryView } from './components/SummaryView';
 import { BlockModal } from './components/BlockModal';
 import { BlockInfoModal } from './components/BlockInfoModal';
+import { GooglePhotosPickerModal } from './components/GooglePhotosPickerModal';
+import {
+  getAccessToken,
+  getCurrentGoogleUser,
+  googleSignIn,
+  googleSignOut,
+  initGoogleAuth,
+} from './utils/googleAuth';
 import {
   CustomThemePreferences,
   DEFAULT_THEME_PREFERENCES,
@@ -200,6 +209,18 @@ export default function App() {
   }, []);
 
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
+  const [googleUserEmail, setGoogleUserEmail] = useState<string | null>(null);
+  const [isGoogleConnected, setIsGoogleConnected] = useState(false);
+  const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
+  const photoPickerCallbackRef = useRef<((added: BlockPhoto[]) => void) | null>(null);
+
+  useEffect(() => {
+    const unsubscribe = initGoogleAuth((user, hasToken) => {
+      setGoogleUserEmail(user?.email ?? null);
+      setIsGoogleConnected(Boolean(user && hasToken));
+    });
+    return unsubscribe;
+  }, []);
 
   const [modalState, setModalState] = useState<ModalState>({
     isOpen: false,
@@ -375,7 +396,9 @@ export default function App() {
         const matchesLocation = b.location?.toLowerCase().includes(q) ?? false;
         const matchesSubtasks =
           b.subtasks?.some((s) => s.text.toLowerCase().includes(q)) ?? false;
-        if (!matchesTitle && !matchesNote && !matchesLocation && !matchesSubtasks) {
+        const matchesPhotos =
+          b.photos?.some((p) => p.caption?.toLowerCase().includes(q)) ?? false;
+        if (!matchesTitle && !matchesNote && !matchesLocation && !matchesSubtasks && !matchesPhotos) {
           return false;
         }
       }
@@ -582,6 +605,65 @@ export default function App() {
     );
   };
 
+  const refreshGoogleAuthState = useCallback(() => {
+    const user = getCurrentGoogleUser();
+    const token = getAccessToken();
+    setGoogleUserEmail(user?.email ?? null);
+    setIsGoogleConnected(Boolean(user && token));
+  }, []);
+
+  const handleRequestPhotos = useCallback((onPicked: (added: BlockPhoto[]) => void) => {
+    photoPickerCallbackRef.current = onPicked;
+    setIsPhotoPickerOpen(true);
+  }, []);
+
+  const handleAddPhotosToBlock = useCallback((blockId: string, added: BlockPhoto[]) => {
+    if (added.length === 0) return;
+    setBlocks((prev) =>
+      prev.map((b) => {
+        if (b.id !== blockId) return b;
+        const existing = b.photos ?? [];
+        const existingIds = new Set(existing.map((p) => p.id));
+        const nextPhotos = [...existing, ...added.filter((a) => !existingIds.has(a.id))];
+        return { ...b, photos: nextPhotos };
+      })
+    );
+    setToast({
+      message:
+        added.length === 1
+          ? 'Foto agregada al bloque'
+          : `${added.length} fotos agregadas al bloque`,
+    });
+  }, []);
+
+  const handleRemovePhotoFromBlock = useCallback((blockId: string, photoId: string) => {
+    setBlocks((prev) =>
+      prev.map((b) => {
+        if (b.id !== blockId || !b.photos) return b;
+        const remaining = b.photos.filter((p) => p.id !== photoId);
+        return { ...b, photos: remaining.length > 0 ? remaining : undefined };
+      })
+    );
+  }, []);
+
+  const handleConnectGooglePhotos = async () => {
+    try {
+      const { user } = await googleSignIn();
+      setGoogleUserEmail(user.email ?? null);
+      setIsGoogleConnected(true);
+      setToast({ message: 'Google Fotos conectado correctamente' });
+    } catch {
+      setToast({ message: 'No se pudo conectar con Google Fotos' });
+    }
+  };
+
+  const handleDisconnectGooglePhotos = async () => {
+    await googleSignOut();
+    setGoogleUserEmail(null);
+    setIsGoogleConnected(false);
+    setToast({ message: 'Sesión de Google Fotos desconectada' });
+  };
+
   const handleMoveBlock = (
     id: string,
     newDayIndex: number,
@@ -758,6 +840,10 @@ export default function App() {
           onTestNotification={handleTestNotification}
           onClearNotifications={() => setNotificationHistory([])}
           onSelectNotificationBlock={handleSelectNotificationBlock}
+          isGoogleConnected={isGoogleConnected}
+          googleUserEmail={googleUserEmail}
+          onConnectGooglePhotos={handleConnectGooglePhotos}
+          onDisconnectGooglePhotos={handleDisconnectGooglePhotos}
         />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
@@ -905,6 +991,9 @@ export default function App() {
         onToggleSubtask={handleToggleSubtask}
         onDuplicate={handleDuplicateBlock}
         onDelete={handleDeleteBlock}
+        onRequestPhotos={handleRequestPhotos}
+        onAddPhotosToBlock={handleAddPhotosToBlock}
+        onRemovePhotoFromBlock={handleRemovePhotoFromBlock}
       />
 
       {/* Time Block Editor / Creator Modal */}
@@ -917,6 +1006,22 @@ export default function App() {
         onSave={handleSaveBlock}
         onDelete={handleDeleteBlock}
         onDuplicate={handleDuplicateBlock}
+        onRequestPhotos={handleRequestPhotos}
+      />
+
+      {/* Google Photos Picker Modal */}
+      <GooglePhotosPickerModal
+        isOpen={isPhotoPickerOpen}
+        isGoogleConnected={isGoogleConnected}
+        googleUserEmail={googleUserEmail}
+        onAuthUpdated={refreshGoogleAuthState}
+        onClose={() => {
+          setIsPhotoPickerOpen(false);
+          photoPickerCallbackRef.current = null;
+        }}
+        onSelectPhotos={(picked) => {
+          photoPickerCallbackRef.current?.(picked);
+        }}
       />
 
       {/* Active In-App Reminder Notification Card */}

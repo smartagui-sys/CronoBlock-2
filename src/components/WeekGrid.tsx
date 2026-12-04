@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Check, MapPin, Plus } from 'lucide-react';
+import { Bell, Check, Image as ImageIcon, MapPin, Plus } from 'lucide-react';
 import { BlockTemplate, PriorityLevel, TimeBlock } from '../types/schedule';
+import { StoredPhotoImage } from './StoredPhotoImage';
 import {
   CATEGORIES,
   GRID_END_HOUR,
@@ -386,9 +387,11 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
 
                     const showNote = heightPx >= 96 && block.note;
                     const showMetaRow = heightPx >= 56;
+                    const showThumbnails = heightPx >= 112 && (block.photos?.length ?? 0) > 0;
                     const isCompact = heightPx < 44;
                     const doneSubtasks = block.subtasks?.filter((s) => s.done).length ?? 0;
                     const totalSubtasks = block.subtasks?.length ?? 0;
+                    const photoCount = block.photos?.length ?? 0;
 
                     const customSurfaceStyle: React.CSSProperties = isSolid
                       ? {
@@ -520,6 +523,15 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
                                       aria-label="Recordatorio activo"
                                     />
                                   )}
+                                  {photoCount > 0 && (
+                                    <span
+                                      className="inline-flex items-center gap-0.5 opacity-85"
+                                      aria-label={`${photoCount} fotos adjuntas`}
+                                    >
+                                      <ImageIcon className="w-3 h-3 shrink-0" />
+                                      <span className="text-[10px]">{photoCount}</span>
+                                    </span>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -540,6 +552,24 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
                             >
                               {block.note}
                             </p>
+                          )}
+
+                          {showThumbnails && block.photos && (
+                            <div className="flex items-center gap-1 mt-1 overflow-hidden">
+                              {block.photos.slice(0, 3).map((photo) => (
+                                <StoredPhotoImage
+                                  key={photo.id}
+                                  photoId={photo.id}
+                                  alt={photo.caption || block.title}
+                                  className="w-7 h-7 rounded-xs object-cover border border-black/15 shrink-0"
+                                />
+                              ))}
+                              {block.photos.length > 3 && (
+                                <span className={`text-[10px] font-mono pl-0.5 ${secondaryTextClass}`}>
+                                  +{block.photos.length - 3}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </div>
 
