@@ -9,7 +9,8 @@ const bundleHeaderPath = path.join(launcherDir, 'dist_bundle.h');
 const resourceRcPath = path.join(launcherDir, 'resource.rc');
 const resourceObjPath = path.join(launcherDir, 'resource.res');
 const mainCppPath = path.join(launcherDir, 'main.cpp');
-const outputExePath = path.join(rootDir, 'public', 'CronoBlock.exe');
+const outputDir = path.join(rootDir, 'downloads', 'windows');
+const outputExePath = path.join(outputDir, 'CronoBlock.exe');
 
 const MIME_MAP = {
   '.html': 'text/html; charset=utf-8',
@@ -63,12 +64,16 @@ function run() {
   console.log('1/3 Compilando bundle web...');
   execSync('npm run build', { stdio: 'inherit', cwd: rootDir });
 
+  fs.rmSync(path.join(distDir, 'CronoBlock.exe'), { force: true });
+  fs.rmSync(path.join(distDir, 'CronoBlock.apk'), { force: true });
+
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     throw new Error('No se encontró dist/index.html después de compilar.');
   }
 
+  fs.mkdirSync(outputDir, { recursive: true });
   const assets = collectFiles(distDir);
-  console.log(`2/3 Empaquetando ${assets.length} archivos web en CronoBlock.exe...`);
+  console.log(`2/3 Empaquetando ${assets.length} archivos web en downloads/windows/CronoBlock.exe...`);
 
   const lines = [
     '#pragma once',
@@ -127,7 +132,7 @@ function run() {
     );
 
     const stats = fs.statSync(outputExePath);
-    console.log(`Listo: public/CronoBlock.exe (${(stats.size / (1024 * 1024)).toFixed(2)} MB)`);
+    console.log(`Listo: downloads/windows/CronoBlock.exe (${(stats.size / (1024 * 1024)).toFixed(2)} MB)`);
   } finally {
     if (fs.existsSync(bundleHeaderPath)) fs.unlinkSync(bundleHeaderPath);
     if (fs.existsSync(resourceObjPath)) fs.unlinkSync(resourceObjPath);

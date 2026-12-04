@@ -1,8 +1,7 @@
 {
-  "version": "1.3.0",
-  "versionCode": 3,
-  "releasedAt": "2026-12-02",
-  "apkPath": "/CronoBlock.apk",
+  "version": "1.3.2",
+  "versionCode": 5,
+  "releasedAt": "2026-12-04",
   "bundleAsset": "CronoBlock-WebBundle.zip",
-  "notes": "Colores personalizables con rueda cromática para modo claro/oscuro y actualizaciones rápidas en tiempo real dentro de la app."
+  "notes": "Nueva portada visual en GitHub estilo showcase, vista rápida al hacer clic en un bloque y sincronización de Releases con smartagui-sys/CronoBlock."
 }

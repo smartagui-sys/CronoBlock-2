@@ -1,32 +1,101 @@
-# CronoBlock
+<div align="center">
+  <a href="#cronoblock">
+    <img src="./.github/assets/hero-banner.svg" width="560" alt="CronoBlock" />
+  </a>
 
-Planificador semanal por bloques horarios con personalización avanzada, subtareas, recordatorios nativos y soporte multiplataforma.
+  <h3><strong>Planificador semanal visual por bloques horarios</strong></h3>
+
+  <p>
+    <a href="../../releases/latest">
+      <img src="https://img.shields.io/badge/latest-v1.3.2-4D8EFF?style=flat-square&labelColor=1E293B" alt="Última versión" />
+    </a>
+    <a href="./downloads/windows/CronoBlock.exe?raw=true">
+      <img src="https://img.shields.io/badge/Windows-.exe-0078D4?style=flat-square&logo=windows&logoColor=white&labelColor=1E293B" alt="Descargar Windows EXE" />
+    </a>
+    <a href="../../releases/latest/download/CronoBlock.apk">
+      <img src="https://img.shields.io/badge/Android-.apk-3DDC84?style=flat-square&logo=android&logoColor=white&labelColor=1E293B" alt="Descargar Android APK" />
+    </a>
+    <a href="../../releases/latest/download/CronoBlock.ipa">
+      <img src="https://img.shields.io/badge/iOS-.ipa-A855F7?style=flat-square&logo=apple&logoColor=white&labelColor=1E293B" alt="Descargar iOS IPA" />
+    </a>
+  </p>
+
+  <p>
+    <a href="#descargas-y-actualizaciones">Descargas</a> ·
+    <a href="#vista-previa">Vista previa</a> ·
+    <a href="#guía-rápida">Guía rápida</a> ·
+    <a href="#compilación-local">Compilación</a>
+  </p>
+</div>
 
 ---
 
-## Descargar para Windows, iOS y Android
+## CronoBlock
 
-> Si alguno de estos enlaces da **404**, es porque el flujo automático de GitHub todavía no terminó de publicar la versión en **Releases**. Revisa el estado en **[Actions](../../actions)** y espera a que aparezca verde, o descarga desde **[Releases](../../releases/latest)**.
+**CronoBlock** es un planificador semanal por bloques horarios pensado para organizar tu semana de forma visual en escritorio y dispositivos móviles. Permite arrastrar y redimensionar bloques con precisión de 15 minutos, ver toda la información de cada actividad con un solo clic, gestionar subtareas interactivas y recibir recordatorios.
 
-### Descargar para Windows (`.exe`)
-- **[Descargar Instalador Windows (`CronoBlock-Setup.exe`)](../../releases/latest/download/CronoBlock-Setup.exe)**
-- **[Descargar Versión Portable Windows (`CronoBlock-Portable.exe`)](../../releases/latest/download/CronoBlock-Portable.exe)**
-- Compatible con Windows 10 y Windows 11 (64 bits), con acceso sin conexión y notificaciones nativas de escritorio.
-
-### Descargar para iOS (`.ipa`)
-- **[Descargar para iOS (`CronoBlock.ipa`)](../../releases/latest/download/CronoBlock.ipa)**
-- También puedes descargar el artefacto directamente desde **[Actions](../../actions)** o **[Releases](../../releases/latest)**.
-- Para instalar el `.ipa` en tu iPhone (iPhone 13 u otro modelo): abre el archivo con **Sideloadly**, **AltStore**, **SideStore** o **Xcode**.
-
-### Descargar para Android (`.apk`)
-- **[Descargar APK directo ahora (`CronoBlock.apk` desde el repositorio)](./public/CronoBlock.apk?raw=true)**
-- **[Descargar para Android (`CronoBlock.apk` — último Release)](../../releases/latest/download/CronoBlock.apk)**
-- Abre el archivo `CronoBlock.apk` en tu teléfono Android y permite la instalación de aplicaciones desde tu navegador o gestor de archivos.
+> [!NOTE]
+> CronoBlock funciona **100% sin conexión** y guarda tus bloques y paletas personalizadas localmente en Windows, Android, iOS y navegador.
 
 ---
 
-## Características principales
-- **Grilla semanal, Agenda y Resumen**: organiza actividades por horarios con precisión de 15 minutos y arrastra o redimensiona bloques directamente.
-- **Personalización completa**: colores predefinidos o selector libre, estilos visuales (Suave, Sólido, Contorno), iconos de actividad, ubicación/enlace, subtareas y repetición automática.
-- **Recordatorios nativos**: notificaciones en Windows, Android e iOS y avisos dentro de la aplicación con sonido y posponer.
-- **Buscador de actualizaciones**: botón integrado dentro de cada aplicación para comprobar nuevas versiones disponibles.
+## Vista previa
+
+<table>
+  <tr>
+    <td width="63%" rowspan="2" align="center" valign="middle">
+      <img src="./.github/assets/showcase-main.svg" alt="Grilla semanal y vista detallada del bloque" width="100%" />
+    </td>
+    <td width="37%" align="center" valign="middle">
+      <img src="./.github/assets/showcase-colors.svg" alt="Rueda cromática personalizable para modo claro y oscuro" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="37%" align="center" valign="middle">
+      <img src="./.github/assets/showcase-mobile.svg" alt="Agenda móvil, resumen semanal y recordatorios" width="100%" />
+    </td>
+  </tr>
+</table>
+
+---
+
+## Descargas y actualizaciones
+
+Descarga el instalador para tu dispositivo desde la [**página de Releases**](../../releases/latest) o utiliza la descarga directa de Windows incluida en el repositorio:
+
+| Plataforma | Archivo | Descripción | Descarga |
+| :--- | :--- | :--- | :--- |
+| **Windows (64 bits)** | `CronoBlock.exe` | Ejecutable directo sin instalación *(en el repo)* | [**Descargar directo**](./downloads/windows/CronoBlock.exe?raw=true) |
+| **Windows (Instalador)** | `CronoBlock-Setup.exe` | Instalador completo de escritorio *(Electron)* | [**Releases**](../../releases/latest/download/CronoBlock-Setup.exe) |
+| **Windows (Portátil)** | `CronoBlock-Portable.exe` | Versión portátil sin instalar *(Electron)* | [**Releases**](../../releases/latest/download/CronoBlock-Portable.exe) |
+| **Android** | `CronoBlock.apk` | Instalador nativo para Android | [**Releases**](../../releases/latest/download/CronoBlock.apk) |
+| **iOS (iPhone / iPad)** | `CronoBlock.ipa` | Paquete IPA para Sideloadly / AltStore / Xcode | [**Releases**](../../releases/latest/download/CronoBlock.ipa) |
+
+> [!TIP]
+> Cada actualización subida al repositorio compila y publica automáticamente su propio **Release** en [**Actions**](../../actions). Si los enlaces de Releases aún no muestran archivos, verifica en **Settings → Actions → General** que esté activa la opción **Read and write permissions** y ejecuta el flujo en [**Actions**](../../actions).
+
+---
+
+## Guía rápida
+
+- **Windows:**
+  - **Directo:** descarga [`CronoBlock.exe`](./downloads/windows/CronoBlock.exe?raw=true) y ábrelo al instante.
+  - **Completo:** descarga `CronoBlock-Setup.exe` o `CronoBlock-Portable.exe` desde [**Releases**](../../releases/latest).
+- **Android:** descarga `CronoBlock.apk` desde [**Releases**](../../releases/latest) y ábrelo en tu teléfono para instalar.
+- **iOS (iPhone / iPad):** descarga `CronoBlock.ipa` desde [**Releases**](../../releases/latest) e instálalo con **Sideloadly**, **AltStore**, **SideStore** o **Xcode**.
+- **Dentro de la app:** haz **1 clic** sobre cualquier bloque para abrir toda su información, notas, ubicación y subtareas interactivas; usa la **rueda cromática** en la barra lateral para personalizar el fondo y acento de modo claro y oscuro por separado.
+
+---
+
+## Compilación local
+
+```bash
+npm install --legacy-peer-deps
+```
+
+- **Web:** `npm run build`
+- **Windows (Electron Setup + Portable):** `npm run build:win`
+- **Windows (ejecutable ligero en `downloads/windows/CronoBlock.exe`):** `npm run build:win:direct`
+- **Android (Android Studio):** `npm run cap:android`
+- **iOS (Xcode en macOS):** `npm run cap:ios`
+- **Preparar nueva versión multiplataforma:** `npm run release:prepare`

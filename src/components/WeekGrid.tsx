@@ -66,6 +66,7 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
   }, []);
 
   const gridRef = useRef<HTMLDivElement>(null);
+  const justResizedRef = useRef(false);
 
   const hoursList = useMemo(
     () => Array.from({ length: TOTAL_HOURS }, (_, idx) => GRID_START_HOUR + idx),
@@ -136,6 +137,10 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
       window.removeEventListener('mouseup', onMouseUp);
       setResizingState(null);
       if (latestEnd !== initialEndMins) {
+        justResizedRef.current = true;
+        window.setTimeout(() => {
+          justResizedRef.current = false;
+        }, 120);
         onResizeBlock(block.id, minutesToTime(latestEnd));
       }
     };
@@ -430,6 +435,7 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
                         }}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (justResizedRef.current) return;
                           onClickBlock(block);
                         }}
                         onMouseMove={(e) => e.stopPropagation()}

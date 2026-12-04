@@ -27,10 +27,9 @@ jobs:
 
       - name: Compilar WebBundle ligero para actualización en app
         run: |
-          rm -rf public/CronoBlock.apk public/CronoBlock.exe public/assets/aistudio
+          rm -rf public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
-          rm -f dist/CronoBlock.apk
           rm -rf dist/assets/aistudio
           cp public/version.json dist/version.json
           cd dist && zip -qry ../CronoBlock-WebBundle.zip .
@@ -62,11 +61,11 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
-          rm -rf public/CronoBlock.apk public/assets/aistudio
+          rm -rf public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
           npx electron-builder --win --publish never
-          ls -lh release-win
+          ls -lh release-win downloads/windows
 
       - name: Subir artefactos Windows (.exe)
         uses: actions/upload-artifact@v4
@@ -75,6 +74,7 @@ jobs:
           path: |
             release-win/CronoBlock-Setup.exe
             release-win/CronoBlock-Portable.exe
+            downloads/windows/CronoBlock.exe
           retention-days: 30
 
   build-android:
@@ -98,7 +98,7 @@ jobs:
 
       - name: Instalar dependencias y compilar web para Android
         run: |
-          rm -rf public/CronoBlock.apk public/assets/aistudio
+          rm -rf public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
           npx cap sync android
@@ -132,7 +132,7 @@ jobs:
 
       - name: Instalar dependencias y compilar web para iOS
         run: |
-          rm -rf public/CronoBlock.apk public/assets/aistudio
+          rm -rf public/assets/aistudio
           npm install --legacy-peer-deps
           npm run build
           npx cap sync ios
@@ -180,6 +180,32 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Leer versión y notas de actualización
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            public/version.json
+            package.json
+
+      - name: Configurar metadatos del Release
+        id: meta
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            let ver = pkg.version || "1.3.0";
+            let notes = "Actualización de CronoBlock.";
+            if (fs.existsSync("public/version.json")) {
+              const v = JSON.parse(fs.readFileSync("public/version.json", "utf8"));
+              if (v.version) ver = String(v.version).replace(/^v/i, "");
+              if (v.notes) notes = String(v.notes);
+            }
+            fs.appendFileSync(
+              process.env.GITHUB_OUTPUT,
+              `version=${ver}\nnotes<<__NOTES_EOF__\n${notes}\n__NOTES_EOF__\n`
+            );
+          '
+
       - name: Descargar binarios compilados
         uses: actions/download-artifact@v4
         with:
@@ -192,17 +218,20 @@ jobs:
           find release-assets -mindepth 1 -type d -exec rm -rf {} +
           ls -lh release-assets
 
-      - name: Publicar Windows (.exe), Android (.apk), iOS (.ipa) y WebBundle en Releases
+      - name: Publicar Release v${{ steps.meta.outputs.version }} en GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: CronoBlock v1.3.0 — Windows, iOS y Android
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: CronoBlock v${{ steps.meta.outputs.version }} — Windows, iOS y Android
           make_latest: true
           overwrite_files: true
           fail_on_unmatched_files: false
           body: |
+            ### Novedades de v${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.notes }}
+
             ## Descargar CronoBlock
-            - **Windows (.exe):** descarga `CronoBlock-Setup.exe` (instalador) o `CronoBlock-Portable.exe` (sin instalar).
+            - **Windows (.exe):** descarga `CronoBlock-Setup.exe` (instalador), `CronoBlock-Portable.exe` (Electron portátil) o `CronoBlock.exe` (ejecutable directo ligero).
             - **iOS (iPhone / iPad):** descarga `CronoBlock.ipa` e instálalo con Sideloadly, AltStore o Xcode.
             - **Android (.apk):** descarga `CronoBlock.apk` y ábrelo en tu teléfono para instalar.
             - **Actualización rápida en app:** `CronoBlock-WebBundle.zip` + `version.json` para actualizar al instante sin abrir el navegador.

@@ -14,12 +14,12 @@ const fs = require('fs');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 
-const BUNDLED_VERSION = '1.3.0';
-const BUNDLED_VERSION_CODE = 3;
+const BUNDLED_VERSION = '1.3.2';
+const BUNDLED_VERSION_CODE = 5;
 const BUNDLED_DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.join(__dirname, 'icon.ico');
 
-const GITHUB_OWNER = 'santiagomartagui';
+const GITHUB_OWNER = 'smartagui-sys';
 const GITHUB_REPO = 'CronoBlock';
 const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/HEAD/public/version.json`;
 const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;

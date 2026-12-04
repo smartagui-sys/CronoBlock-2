@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 225" width="420" height="225" role="img" aria-label="Rueda cromática personalizable para modo claro y oscuro">
+  <defs>
+    <linearGradient id="col-ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="20%" stop-color="#F59E0B"/>
+      <stop offset="40%" stop-color="#10B981"/>
+      <stop offset="60%" stop-color="#06B6D4"/>
+      <stop offset="80%" stop-color="#4D8EFF"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <radialGradient id="col-center" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="4" y="4" width="412" height="217" rx="14" fill="#161A24" stroke="#2D3548" stroke-width="2"/>
+  <text x="22" y="30" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#F8FAFC">Colores personalizables</text>
+  <text x="22" y="47" font-family="Inter, sans-serif" font-size="10" fill="#94A3B8">Modo claro y oscuro independientes</text>
+
+  <!-- Color Wheel -->
+  <circle cx="98" cy="128" r="56" fill="url(#col-ring)"/>
+  <circle cx="98" cy="128" r="56" fill="url(#col-center)"/>
+  <circle cx="118" cy="108" r="6" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+
+  <!-- RGB & Brightness controls -->
+  <rect x="176" y="72" width="104" height="26" rx="6" fill="#23293A" stroke="#4D8EFF"/>
+  <text x="228" y="89" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="#F8FAFC">Fondo</text>
+  <rect x="288" y="72" width="104" height="26" rx="6" fill="#1C212E" stroke="#31394D"/>
+  <text x="340" y="89" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#CBD5E1">Acento</text>
+
+  <rect x="176" y="108" width="216" height="26" rx="6" fill="#11151F" stroke="#2B3345"/>
+  <rect x="184" y="114" width="24" height="14" rx="3" fill="#4D8EFF"/>
+  <text x="218" y="125" font-family="monospace" font-size="10.5" fill="#E2E8F0">R 77 · G 142 · B 255 · #4D8EFF</text>
+
+  <!-- Preset Swatches -->
+  <circle cx="188" cy="154" r="9" fill="#EF4444"/>
+  <circle cx="214" cy="154" r="9" fill="#F59E0B"/>
+  <circle cx="240" cy="154" r="9" fill="#10B981"/>
+  <circle cx="266" cy="154" r="9" fill="#06B6D4"/>
+  <circle cx="292" cy="154" r="9" fill="#4D8EFF" stroke="#FFFFFF" stroke-width="2"/>
+  <circle cx="318" cy="154" r="9" fill="#A855F7"/>
+  <circle cx="344" cy="154" r="9" fill="#EC4899"/>
+  <circle cx="370" cy="154" r="9" fill="#E2E8F0"/>
+
+  <!-- Brightness slider -->
+  <text x="176" y="182" font-family="Inter, sans-serif" font-size="9" font-weight="600" fill="#94A3B8">BRILLO</text>
+  <rect x="176" y="190" width="216" height="6" rx="3" fill="#2A3142"/>
+  <rect x="176" y="190" width="146" height="6" rx="3" fill="#4D8EFF"/>
+  <circle cx="322" cy="193" r="6" fill="#F8FAFC" stroke="#4D8EFF" stroke-width="2"/>
+</svg>

@@ -37,6 +37,7 @@ import { WeekGrid } from './components/WeekGrid';
 import { AgendaView } from './components/AgendaView';
 import { SummaryView } from './components/SummaryView';
 import { BlockModal } from './components/BlockModal';
+import { BlockInfoModal } from './components/BlockInfoModal';
 import {
   CustomThemePreferences,
   DEFAULT_THEME_PREFERENCES,
@@ -197,6 +198,8 @@ export default function App() {
       // ignore
     }
   }, []);
+
+  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
 
   const [modalState, setModalState] = useState<ModalState>({
     isOpen: false,
@@ -417,7 +420,17 @@ export default function App() {
     [weekStart]
   );
 
+  const selectedBlock = useMemo(
+    () => (selectedBlockId ? blocks.find((b) => b.id === selectedBlockId) ?? null : null),
+    [blocks, selectedBlockId]
+  );
+
+  const openBlockInfo = useCallback((block: TimeBlock) => {
+    setSelectedBlockId(block.id);
+  }, []);
+
   const openEditModal = useCallback((block: TimeBlock) => {
+    setSelectedBlockId(null);
     setModalState({
       isOpen: true,
       mode: 'edit',
@@ -527,6 +540,7 @@ export default function App() {
     };
 
     setBlocks((prev) => [...prev, duplicated]);
+    setSelectedBlockId(null);
     setModalState((prev) => ({ ...prev, isOpen: false }));
     setToast({ message: `Bloque duplicado (${copyStart} – ${copyEnd})` });
   };
@@ -534,6 +548,7 @@ export default function App() {
   const handleDeleteBlock = (id: string) => {
     const target = blocks.find((b) => b.id === id);
     setBlocks((prev) => prev.filter((b) => b.id !== id));
+    setSelectedBlockId((prev) => (prev === id ? null : prev));
     setModalState((prev) => ({ ...prev, isOpen: false }));
     if (target) {
       setToast({ message: `Eliminado: ${target.title}`, undoBlock: target });
@@ -550,6 +565,20 @@ export default function App() {
   const handleToggleComplete = (id: string) => {
     setBlocks((prev) =>
       prev.map((b) => (b.id === id ? { ...b, completed: !b.completed } : b))
+    );
+  };
+
+  const handleToggleSubtask = (blockId: string, subtaskId: string) => {
+    setBlocks((prev) =>
+      prev.map((b) => {
+        if (b.id !== blockId || !b.subtasks) return b;
+        return {
+          ...b,
+          subtasks: b.subtasks.map((s) =>
+            s.id === subtaskId ? { ...s, done: !s.done } : s
+          ),
+        };
+      })
     );
   };
 
@@ -669,7 +698,7 @@ export default function App() {
     const found = blocks.find((b) => b.id === blockId);
     if (found) {
       setWeekStart(found.weekStart);
-      openEditModal(found);
+      openBlockInfo(found);
     }
   };
 
@@ -837,7 +866,7 @@ export default function App() {
               weekDays={weekDays}
               blocks={filteredWeekBlocks}
               onClickEmptySlot={(dayIdx, start) => openCreateModal(dayIdx, start)}
-              onClickBlock={openEditModal}
+              onClickBlock={openBlockInfo}
               onToggleComplete={handleToggleComplete}
               onMoveBlock={handleMoveBlock}
               onResizeBlock={handleResizeBlock}
@@ -849,7 +878,8 @@ export default function App() {
             <AgendaView
               weekDays={weekDays}
               blocks={filteredWeekBlocks}
-              onClickBlock={openEditModal}
+              onClickBlock={openBlockInfo}
+              onEditBlock={openEditModal}
               onToggleComplete={handleToggleComplete}
               onCreateBlockForDay={(dayIdx) => openCreateModal(dayIdx, '09:00')}
             />
@@ -864,6 +894,18 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* Block Info Modal on single click */}
+      <BlockInfoModal
+        block={selectedBlock}
+        weekDays={weekDays}
+        onClose={() => setSelectedBlockId(null)}
+        onEdit={openEditModal}
+        onToggleComplete={handleToggleComplete}
+        onToggleSubtask={handleToggleSubtask}
+        onDuplicate={handleDuplicateBlock}
+        onDelete={handleDeleteBlock}
+      />
 
       {/* Time Block Editor / Creator Modal */}
       <BlockModal
@@ -957,7 +999,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  openEditModal(activeReminder.block);
+                  openBlockInfo(activeReminder.block);
                   setActiveReminder(null);
                 }}
                 className="px-2.5 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md transition-colors whitespace-nowrap"

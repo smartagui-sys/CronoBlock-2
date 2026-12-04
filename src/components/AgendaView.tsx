@@ -15,6 +15,7 @@ interface AgendaViewProps {
   weekDays: WeekDayInfo[];
   blocks: TimeBlock[];
   onClickBlock: (block: TimeBlock) => void;
+  onEditBlock?: (block: TimeBlock) => void;
   onToggleComplete: (id: string) => void;
   onCreateBlockForDay: (dayIndex: number) => void;
 }
@@ -23,6 +24,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   weekDays,
   blocks,
   onClickBlock,
+  onEditBlock,
   onToggleComplete,
   onCreateBlockForDay,
 }) => {
@@ -208,9 +210,22 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                           <span aria-hidden="true">·</span>
                           <span>Prioridad {PRIORITY_LABELS[block.priority].toLowerCase()}</span>
                         </div>
-                        <span className="inline-flex items-center gap-1 font-label text-label-md text-light-outline dark:text-dark-outline group-hover:text-light-primary dark:group-hover:text-dark-primary transition-colors">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onEditBlock) {
+                              onEditBlock(block);
+                            } else {
+                              onClickBlock(block);
+                            }
+                          }}
+                          aria-label={`Editar ${block.title}`}
+                          title="Editar bloque"
+                          className="inline-flex items-center justify-center w-7 h-7 rounded text-light-outline dark:text-dark-outline hover:text-light-primary dark:hover:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors"
+                        >
                           <Pencil className="w-3.5 h-3.5" />
-                        </span>
+                        </button>
                       </div>
                     </div>
                   );
