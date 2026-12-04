@@ -1,0 +1,283 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/private/profile)
+        || existsAfter(/databases/$(database)/documents/users/$(userId)/private/profile);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() <= 320
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.photoURL is string
+        && data.photoURL.size() <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isProfileUpdateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+    }
+
+    function isValidSubtasks(data) {
+      return !('subtasks' in data)
+        || (
+          data.subtasks is list
+          && data.subtasks.size() <= 30
+          && (
+            data.subtasks.size() == 0
+            || (
+              data.subtasks[0] is map
+              && data.subtasks[0].keys().hasAll(['id', 'text', 'done'])
+              && data.subtasks[0].keys().hasOnly(['id', 'text', 'done'])
+              && data.subtasks[0].id is string
+              && data.subtasks[0].id.size() >= 1
+              && data.subtasks[0].id.size() <= 128
+              && data.subtasks[0].text is string
+              && data.subtasks[0].text.size() <= 200
+              && data.subtasks[0].done is bool
+            )
+          )
+        );
+    }
+
+    function isValidPhotos(data) {
+      return !('photos' in data)
+        || (
+          data.photos is list
+          && data.photos.size() <= 10
+          && (
+            data.photos.size() == 0
+            || (
+              data.photos[0] is map
+              && data.photos[0].keys().hasAll(['id', 'source', 'addedAt'])
+              && data.photos[0].keys().hasOnly(['id', 'caption', 'source', 'addedAt', 'mimeType'])
+              && data.photos[0].id is string
+              && data.photos[0].id.size() >= 1
+              && data.photos[0].id.size() <= 128
+              && data.photos[0].source in ['google-photos', 'local']
+              && data.photos[0].addedAt is string
+              && data.photos[0].addedAt.size() <= 64
+              && (!('caption' in data.photos[0]) || (data.photos[0].caption is string && data.photos[0].caption.size() <= 200))
+              && (!('mimeType' in data.photos[0]) || (data.photos[0].mimeType is string && data.photos[0].mimeType.size() <= 64))
+            )
+          )
+        );
+    }
+
+    function isValidTimeBlock(data, userId, blockId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'weekStart', 'dayIndex',
+          'startTime', 'endTime', 'category', 'priority',
+          'note', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'weekStart', 'dayIndex',
+          'startTime', 'endTime', 'category', 'priority',
+          'note', 'completed', 'reminderMinutes', 'customColor',
+          'visualStyle', 'icon', 'location', 'subtasks',
+          'photos', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == blockId
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 200
+        && data.weekStart is string
+        && data.weekStart.size() == 10
+        && data.weekStart.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.dayIndex is int
+        && data.dayIndex >= 0
+        && data.dayIndex <= 6
+        && data.startTime is string
+        && data.startTime.size() == 5
+        && data.startTime.matches('^\\d{2}:\\d{2}$')
+        && data.endTime is string
+        && data.endTime.size() == 5
+        && data.endTime.matches('^\\d{2}:\\d{2}$')
+        && data.category in ['training', 'study', 'projects', 'leisure']
+        && data.priority in ['high', 'medium', 'low']
+        && data.note is string
+        && data.note.size() <= 2000
+        && data.completed is bool
+        && (!('reminderMinutes' in data) || data.reminderMinutes in [-1, 0, 5, 10, 15, 30])
+        && (!('customColor' in data) || (data.customColor is string && data.customColor.size() <= 20))
+        && (!('visualStyle' in data) || data.visualStyle in ['tinted', 'solid', 'outline'])
+        && (!('icon' in data) || data.icon in ['none', 'target', 'code', 'book', 'dumbbell', 'briefcase', 'coffee', 'music', 'flame'])
+        && (!('location' in data) || (data.location is string && data.location.size() <= 200))
+        && isValidSubtasks(data)
+        && isValidPhotos(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isBlockQuickToggleAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'subtasks', 'updatedAt']);
+    }
+
+    function isBlockMoveResizeAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['dayIndex', 'startTime', 'endTime', 'updatedAt']);
+    }
+
+    function isBlockFullEditAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'title', 'weekStart', 'dayIndex', 'startTime', 'endTime',
+        'category', 'priority', 'note', 'completed', 'reminderMinutes',
+        'customColor', 'visualStyle', 'icon', 'location', 'subtasks',
+        'photos', 'updatedAt'
+      ]);
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'themeMode', 'lightBackground', 'lightAccent',
+          'darkBackground', 'darkAccent', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'themeMode', 'lightBackground', 'lightAccent',
+          'darkBackground', 'darkAccent', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.themeMode in ['light', 'dark']
+        && data.lightBackground is string
+        && data.lightBackground.size() <= 20
+        && data.lightAccent is string
+        && data.lightAccent.size() <= 20
+        && data.darkBackground is string
+        && data.darkBackground.size() <= 20
+        && data.darkAccent is string
+        && data.darkAccent.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isPreferencesUpdateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'themeMode', 'lightBackground', 'lightAccent',
+        'darkBackground', 'darkAccent', 'updatedAt'
+      ]);
+    }
+
+    match /users/{userId}/private/profile {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isProfileUpdateAction()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    match /users/{userId}/blocks/{blockId} {
+      allow get: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(blockId)
+        && existing().ownerId == request.auth.uid;
+      allow list: if isOwner(userId)
+        && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(blockId)
+        && isValidTimeBlock(incoming(), userId, blockId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && hasProfile(userId);
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(blockId)
+        && isValidTimeBlock(incoming(), userId, blockId)
+        && (
+          isBlockQuickToggleAction()
+          || isBlockMoveResizeAction()
+          || isBlockFullEditAction()
+        )
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && hasProfile(userId);
+      allow delete: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(blockId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(prefId)
+        && prefId == 'app'
+        && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(prefId)
+        && prefId == 'app'
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && hasProfile(userId);
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(prefId)
+        && prefId == 'app'
+        && isValidUserPreferences(incoming(), userId)
+        && isPreferencesUpdateAction()
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && hasProfile(userId);
+      allow delete: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(prefId)
+        && prefId == 'app'
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}
