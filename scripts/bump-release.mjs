@@ -124,7 +124,7 @@ function run() {
   if (!opts.skipBuild) {
     let hasMingw = false;
     try {
-      execSync('command -v x86_64-w64-mingw32-windres', { stdio: 'ignore' });
+      execSync('command -v x86_64-w64-mingw32-windres || command -v windres', { stdio: 'ignore' });
       hasMingw = true;
     } catch {
       hasMingw = false;

@@ -142,9 +142,13 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
+          export PATH="/c/msys64/mingw64/bin:/c/mingw64/bin:$PATH"
           rm -rf public/assets/aistudio
           npm install --legacy-peer-deps --prefer-offline
           npm run build
+          if command -v windres >/dev/null 2>&1 && command -v g++ >/dev/null 2>&1; then
+            node scripts/build-win-exe.mjs --skip-web-build
+          fi
           npx electron-builder --win --publish never
           ls -lh release-win downloads/windows
 

@@ -25,6 +25,7 @@
 
 static volatile LONG g_running = 1;
 static SOCKET g_listenSocket = INVALID_SOCKET;
+static SOCKET g_listenSocket6 = INVALID_SOCKET;
 static unsigned short g_port = 47832;
 static HWND g_hwnd = NULL;
 static UINT g_reopenMsg = 0;
@@ -132,11 +133,12 @@ static DWORD WINAPI handleClientThread(LPVOID lpParam) {
     return 0;
 }
 
-static DWORD WINAPI serverThreadProc(LPVOID) {
+static DWORD WINAPI serverThreadProc(LPVOID lpParam) {
+    SOCKET listenSock = reinterpret_cast<SOCKET>(reinterpret_cast<uintptr_t>(lpParam));
     while (InterlockedCompareExchange(&g_running, 1, 1) == 1) {
-        sockaddr_in clientAddr = {};
+        sockaddr_storage clientAddr = {};
         int addrLen = sizeof(clientAddr);
-        SOCKET client = accept(g_listenSocket, reinterpret_cast<sockaddr*>(&clientAddr), &addrLen);
+        SOCKET client = accept(listenSock, reinterpret_cast<sockaddr*>(&clientAddr), &addrLen);
         if (client == INVALID_SOCKET) {
             if (InterlockedCompareExchange(&g_running, 1, 1) == 0) {
                 break;
@@ -203,7 +205,7 @@ static std::wstring findChromiumAppBrowser() {
 
 static void launchAppWindow() {
     wchar_t urlBuf[128];
-    std::swprintf(urlBuf, 128, L"http://127.0.0.1:%u/", static_cast<unsigned int>(g_port));
+    std::swprintf(urlBuf, 128, L"http://localhost:%u/", static_cast<unsigned int>(g_port));
     std::wstring url(urlBuf);
 
     std::wstring browserPath = findChromiumAppBrowser();
@@ -294,6 +296,10 @@ static LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
                 closesocket(g_listenSocket);
                 g_listenSocket = INVALID_SOCKET;
             }
+            if (g_listenSocket6 != INVALID_SOCKET) {
+                closesocket(g_listenSocket6);
+                g_listenSocket6 = INVALID_SOCKET;
+            }
             PostQuitMessage(0);
             return 0;
 
@@ -348,9 +354,45 @@ static bool startLocalHttpServer() {
         return false;
     }
 
-    HANDLE hServerThread = CreateThread(NULL, 0, serverThreadProc, NULL, 0, NULL);
+    HANDLE hServerThread = CreateThread(
+        NULL,
+        0,
+        serverThreadProc,
+        reinterpret_cast<LPVOID>(static_cast<uintptr_t>(g_listenSocket)),
+        0,
+        NULL
+    );
     if (hServerThread) {
         CloseHandle(hServerThread);
+    }
+
+    // Also listen on IPv6 ::1 so http://localhost resolves immediately on Windows
+    g_listenSocket6 = socket(AF_INET6, SOCK_STREAM, IPPROTO_TCP);
+    if (g_listenSocket6 != INVALID_SOCKET) {
+        int v6Only = 1;
+        setsockopt(g_listenSocket6, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&v6Only), sizeof(v6Only));
+        sockaddr_in6 addr6 = {};
+        addr6.sin6_family = AF_INET6;
+        const unsigned char loopback6[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+        std::memcpy(&addr6.sin6_addr, loopback6, sizeof(loopback6));
+        addr6.sin6_port = htons(g_port);
+        if (bind(g_listenSocket6, reinterpret_cast<sockaddr*>(&addr6), sizeof(addr6)) == 0 &&
+            listen(g_listenSocket6, SOMAXCONN) == 0) {
+            HANDLE hServerThread6 = CreateThread(
+                NULL,
+                0,
+                serverThreadProc,
+                reinterpret_cast<LPVOID>(static_cast<uintptr_t>(g_listenSocket6)),
+                0,
+                NULL
+            );
+            if (hServerThread6) {
+                CloseHandle(hServerThread6);
+            }
+        } else {
+            closesocket(g_listenSocket6);
+            g_listenSocket6 = INVALID_SOCKET;
+        }
     }
     return true;
 }

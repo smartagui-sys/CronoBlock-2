@@ -11,11 +11,12 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const http = require('http');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 
-const BUNDLED_VERSION = '1.3.8';
-const BUNDLED_VERSION_CODE = 11;
+const BUNDLED_VERSION = '1.3.9';
+const BUNDLED_VERSION_CODE = 12;
 const BUNDLED_DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.join(__dirname, 'icon.ico');
 
@@ -43,6 +44,71 @@ if (!gotLock) {
 }
 
 let mainWindow = null;
+let localServer = null;
+let localServerPort = 47835;
+
+const MIME_MAP = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function startLocalAppServer() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const activeDistDir = getActiveAppInfo().distDir;
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://localhost');
+        let relPath = decodeURIComponent(reqUrl.pathname || '/');
+        if (relPath === '/' || relPath === '') {
+          relPath = '/index.html';
+        }
+        const candidatePath = path.resolve(activeDistDir, relPath.replace(/^\/+/, ''));
+        const withinDist =
+          candidatePath === activeDistDir || candidatePath.startsWith(activeDistDir + path.sep);
+        const finalPath =
+          withinDist && fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()
+            ? candidatePath
+            : path.join(activeDistDir, 'index.html');
+        const ext = path.extname(finalPath).toLowerCase();
+        res.writeHead(200, {
+          'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
+          'Cache-Control': 'no-cache',
+        });
+        fs.createReadStream(finalPath).pipe(res);
+      } catch {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
+      }
+    });
+
+    const tryBind = (port) => {
+      server.once('error', (err) => {
+        if (err && err.code === 'EADDRINUSE' && port < 47845) {
+          tryBind(port + 1);
+        } else {
+          reject(err);
+        }
+      });
+      server.listen(port, '127.0.0.1', () => {
+        localServer = server;
+        localServerPort = port;
+        resolve(port);
+      });
+    };
+
+    tryBind(47835);
+  });
+}
 
 function getOtaPaths() {
   const userData = app.getPath('userData');
@@ -225,8 +291,33 @@ function createMainWindow() {
 
   Menu.setApplicationMenu(null);
 
-  // Open external links in Windows default browser when explicitly triggered
+  // Allow Firebase Google Auth popups while opening unrelated links in Windows browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const isAuthPopup =
+      url === '' ||
+      url === 'about:blank' ||
+      url.startsWith(`http://localhost:${localServerPort}`) ||
+      url.startsWith('https://accounts.google.com') ||
+      url.startsWith('https://ace-momentum-rg33w.firebaseapp.com') ||
+      url.includes('__/auth/');
+
+    if (isAuthPopup) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 520,
+          height: 680,
+          autoHideMenuBar: true,
+          parent: mainWindow,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        },
+      };
+    }
+
     if (url.startsWith('https://') || url.startsWith('http://')) {
       void shell.openExternal(url);
     }
@@ -234,7 +325,9 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('cronoblock://')) {
+    const isLocalApp =
+      url.startsWith(`http://localhost:${localServerPort}`) || url.startsWith('cronoblock://');
+    if (!isLocalApp) {
       event.preventDefault();
       if (url.startsWith('https://') || url.startsWith('http://')) {
         void shell.openExternal(url);
@@ -242,7 +335,7 @@ function createMainWindow() {
     }
   });
 
-  void mainWindow.loadURL('cronoblock://app/index.html');
+  void mainWindow.loadURL(`http://localhost:${localServerPort}/index.html`);
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -591,7 +684,13 @@ app.whenReady().then(() => {
     }
   });
 
-  createMainWindow();
+  void startLocalAppServer()
+    .catch(() => {
+      // fallback port if needed
+    })
+    .finally(() => {
+      createMainWindow();
+    });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -601,6 +700,13 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  if (localServer) {
+    try {
+      localServer.close();
+    } catch {
+      // ignore
+    }
+  }
   if (process.platform !== 'darwin') {
     app.quit();
   }

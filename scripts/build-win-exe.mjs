@@ -60,15 +60,54 @@ function collectFiles(dir, baseRel = '') {
   return results;
 }
 
+function findTool(candidates) {
+  for (const candidate of candidates) {
+    if (candidate.includes('\\') || candidate.includes('/')) {
+      if (fs.existsSync(candidate)) return `"${candidate}"`;
+      continue;
+    }
+    try {
+      const checkCmd = process.platform === 'win32' ? `where ${candidate}` : `command -v ${candidate}`;
+      execSync(checkCmd, { stdio: 'ignore' });
+      return candidate;
+    } catch {
+      // try next
+    }
+  }
+  return null;
+}
+
 function run() {
-  console.log('1/3 Compilando bundle web...');
-  execSync('npm run build', { stdio: 'inherit', cwd: rootDir });
+  const skipWebBuild = process.argv.includes('--skip-web-build');
+  if (!skipWebBuild) {
+    console.log('1/3 Compilando bundle web...');
+    execSync('npm run build', { stdio: 'inherit', cwd: rootDir });
+  } else {
+    console.log('1/3 Usando bundle web existente en dist/...');
+  }
 
   fs.rmSync(path.join(distDir, 'CronoBlock.exe'), { force: true });
   fs.rmSync(path.join(distDir, 'CronoBlock.apk'), { force: true });
 
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     throw new Error('No se encontró dist/index.html después de compilar.');
+  }
+
+  const windresCmd = findTool([
+    'x86_64-w64-mingw32-windres',
+    'windres',
+    'C:\\msys64\\mingw64\\bin\\windres.exe',
+    'C:\\mingw64\\bin\\windres.exe',
+  ]);
+  const gppCmd = findTool([
+    'x86_64-w64-mingw32-g++',
+    'g++',
+    'C:\\msys64\\mingw64\\bin\\g++.exe',
+    'C:\\mingw64\\bin\\g++.exe',
+  ]);
+
+  if (!windresCmd || !gppCmd) {
+    throw new Error('No se encontró toolchain MinGW (windres / g++) para compilar CronoBlock.exe.');
   }
 
   fs.mkdirSync(outputDir, { recursive: true });
@@ -123,11 +162,11 @@ function run() {
   try {
     console.log('3/3 Compilando ejecutable nativo Windows x64...');
     execSync(
-      `x86_64-w64-mingw32-windres "${resourceRcPath}" -O coff -o "${resourceObjPath}"`,
+      `${windresCmd} "${resourceRcPath}" -O coff -o "${resourceObjPath}"`,
       { stdio: 'inherit', cwd: launcherDir }
     );
     execSync(
-      `x86_64-w64-mingw32-g++ -std=c++17 -O2 -mwindows -municode -static "${mainCppPath}" "${resourceObjPath}" -o "${outputExePath}" -lws2_32 -lshell32 -luser32 -s`,
+      `${gppCmd} -std=c++17 -O2 -mwindows -municode -static "${mainCppPath}" "${resourceObjPath}" -o "${outputExePath}" -lws2_32 -lshell32 -luser32 -s`,
       { stdio: 'inherit', cwd: rootDir }
     );
 
