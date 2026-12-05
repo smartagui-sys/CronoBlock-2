@@ -958,7 +958,10 @@ export default function App() {
         return;
       }
       if (code === 'auth/unauthorized-domain') {
-        setSyncErrorMsg('Este dominio aún no está autorizado en Firebase Auth para iniciar sesión.');
+        const currentHost = window.location.hostname || window.location.origin;
+        setSyncErrorMsg(
+          `El dominio "${currentHost}" no está autorizado en Firebase Auth. Actualiza al último instalador o autoriza "${currentHost}" en Firebase Console → Authentication → Settings → Authorized domains.`
+        );
         return;
       }
       if (code === 'auth/operation-not-supported-in-this-environment') {

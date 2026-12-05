@@ -3,7 +3,8 @@
 	"appName": "CronoBlock",
 	"webDir": "dist",
 	"server": {
-		"androidScheme": "https"
+		"androidScheme": "https",
+		"hostname": "ace-momentum-rg33w.web.app"
 	},
 	"plugins": {
 		"LocalNotifications": {

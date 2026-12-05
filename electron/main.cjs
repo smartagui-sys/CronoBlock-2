@@ -11,32 +11,20 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const http = require('http');
 const zlib = require('zlib');
-const { pathToFileURL } = require('url');
 
-const BUNDLED_VERSION = '1.3.9';
-const BUNDLED_VERSION_CODE = 12;
+const BUNDLED_VERSION = '1.3.11';
+const BUNDLED_VERSION_CODE = 14;
 const BUNDLED_DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.join(__dirname, 'icon.ico');
+
+const APP_HOST = 'ace-momentum-rg33w.web.app';
+const APP_URL = `https://${APP_HOST}/index.html`;
 
 const GITHUB_OWNER = 'smartagui-sys';
 const GITHUB_REPO = 'CronoBlock-2';
 const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/HEAD/public/version.json`;
 const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
-
-// Register secure custom origin so localStorage and native Windows Notifications work reliably
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: 'cronoblock',
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      corsEnabled: true,
-    },
-  },
-]);
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -44,8 +32,6 @@ if (!gotLock) {
 }
 
 let mainWindow = null;
-let localServer = null;
-let localServerPort = 47835;
 
 const MIME_MAP = {
   '.html': 'text/html; charset=utf-8',
@@ -61,54 +47,6 @@ const MIME_MAP = {
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
-
-function startLocalAppServer() {
-  return new Promise((resolve, reject) => {
-    const server = http.createServer((req, res) => {
-      const activeDistDir = getActiveAppInfo().distDir;
-      try {
-        const reqUrl = new URL(req.url || '/', 'http://localhost');
-        let relPath = decodeURIComponent(reqUrl.pathname || '/');
-        if (relPath === '/' || relPath === '') {
-          relPath = '/index.html';
-        }
-        const candidatePath = path.resolve(activeDistDir, relPath.replace(/^\/+/, ''));
-        const withinDist =
-          candidatePath === activeDistDir || candidatePath.startsWith(activeDistDir + path.sep);
-        const finalPath =
-          withinDist && fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()
-            ? candidatePath
-            : path.join(activeDistDir, 'index.html');
-        const ext = path.extname(finalPath).toLowerCase();
-        res.writeHead(200, {
-          'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
-          'Cache-Control': 'no-cache',
-        });
-        fs.createReadStream(finalPath).pipe(res);
-      } catch {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Not Found');
-      }
-    });
-
-    const tryBind = (port) => {
-      server.once('error', (err) => {
-        if (err && err.code === 'EADDRINUSE' && port < 47845) {
-          tryBind(port + 1);
-        } else {
-          reject(err);
-        }
-      });
-      server.listen(port, '127.0.0.1', () => {
-        localServer = server;
-        localServerPort = port;
-        resolve(port);
-      });
-    };
-
-    tryBind(47835);
-  });
-}
 
 function getOtaPaths() {
   const userData = app.getPath('userData');
@@ -296,8 +234,9 @@ function createMainWindow() {
     const isAuthPopup =
       url === '' ||
       url === 'about:blank' ||
-      url.startsWith(`http://localhost:${localServerPort}`) ||
+      url.startsWith(`https://${APP_HOST}`) ||
       url.startsWith('https://accounts.google.com') ||
+      url.startsWith('https://accounts.youtube.com') ||
       url.startsWith('https://ace-momentum-rg33w.firebaseapp.com') ||
       url.includes('__/auth/');
 
@@ -325,8 +264,7 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const isLocalApp =
-      url.startsWith(`http://localhost:${localServerPort}`) || url.startsWith('cronoblock://');
+    const isLocalApp = url.startsWith(`https://${APP_HOST}`);
     if (!isLocalApp) {
       event.preventDefault();
       if (url.startsWith('https://') || url.startsWith('http://')) {
@@ -335,7 +273,7 @@ function createMainWindow() {
     }
   });
 
-  void mainWindow.loadURL(`http://localhost:${localServerPort}/index.html`);
+  void mainWindow.loadURL(APP_URL);
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -350,6 +288,13 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  // Strip Electron/CronoBlock tokens from User-Agent so Google OAuth accepts sign-in cleanly
+  const cleanUserAgent = session.defaultSession
+    .getUserAgent()
+    .replace(/\s*Electron\/[^\s]+/gi, '')
+    .replace(/\s*cronoblock\/[^\s]+/gi, '');
+  session.defaultSession.setUserAgent(cleanUserAgent);
+
   // Set Windows AppUserModelId so toast notifications show "CronoBlock"
   if (process.platform === 'win32') {
     app.setAppUserModelId('app.cronoblock.planner');
@@ -364,29 +309,65 @@ app.whenReady().then(() => {
     callback(false);
   });
 
-  // Serve active dist (either OTA-updated bundle or bundled dist) from cronoblock://app/
-  protocol.handle('cronoblock', (request) => {
-    const activeDistDir = getActiveAppInfo().distDir;
+  // Serve local/OTA app files on Firebase-authorized origin (https://ace-momentum-rg33w.web.app)
+  // while forwarding all external HTTPS requests (Firebase Auth, Google OAuth, Firestore) natively.
+  protocol.handle('https', (request) => {
+    let reqUrl;
     try {
-      const reqUrl = new URL(request.url);
-      let relPath = decodeURIComponent(reqUrl.pathname || '/');
-      if (relPath === '/' || relPath === '') {
-        relPath = '/index.html';
-      }
-
-      const candidatePath = path.resolve(activeDistDir, relPath.replace(/^\/+/, ''));
-      const withinDist =
-        candidatePath === activeDistDir || candidatePath.startsWith(activeDistDir + path.sep);
-
-      const finalPath =
-        withinDist && fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()
-          ? candidatePath
-          : path.join(activeDistDir, 'index.html');
-
-      return net.fetch(pathToFileURL(finalPath).toString());
+      reqUrl = new URL(request.url);
     } catch {
-      return net.fetch(pathToFileURL(path.join(activeDistDir, 'index.html')).toString());
+      return net.fetch(request, { bypassCustomProtocolHandlers: true });
     }
+
+    if (reqUrl.hostname !== APP_HOST) {
+      return net.fetch(request, { bypassCustomProtocolHandlers: true });
+    }
+
+    return (async () => {
+      try {
+        let relPath = decodeURIComponent(reqUrl.pathname || '/');
+        if (relPath === '/' || relPath === '') {
+          relPath = '/index.html';
+        }
+        if (relPath === '/sw.js') {
+          return new Response(
+            'self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",()=>self.registration.unregister());',
+            {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/javascript; charset=utf-8',
+                'Cache-Control': 'no-store',
+              },
+            }
+          );
+        }
+
+        const activeDistDir = getActiveAppInfo().distDir;
+        const candidatePath = path.resolve(activeDistDir, relPath.replace(/^\/+/, ''));
+        const withinDist =
+          candidatePath === activeDistDir || candidatePath.startsWith(activeDistDir + path.sep);
+
+        const finalPath =
+          withinDist && fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()
+            ? candidatePath
+            : path.join(activeDistDir, 'index.html');
+
+        const ext = path.extname(finalPath).toLowerCase();
+        const buf = await fs.promises.readFile(finalPath);
+        return new Response(buf, {
+          status: 200,
+          headers: {
+            'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
+            'Cache-Control': 'no-cache',
+          },
+        });
+      } catch {
+        return new Response('Not Found', {
+          status: 404,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
+    })();
   });
 
   ipcMain.on('cronoblock:set-window-theme', (_event, payload) => {
@@ -684,13 +665,7 @@ app.whenReady().then(() => {
     }
   });
 
-  void startLocalAppServer()
-    .catch(() => {
-      // fallback port if needed
-    })
-    .finally(() => {
-      createMainWindow();
-    });
+  createMainWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -700,13 +675,6 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  if (localServer) {
-    try {
-      localServer.close();
-    } catch {
-      // ignore
-    }
-  }
   if (process.platform !== 'darwin') {
     app.quit();
   }
