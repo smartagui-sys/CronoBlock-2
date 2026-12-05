@@ -95,15 +95,17 @@ function run() {
 
   const windresCmd = findTool([
     'x86_64-w64-mingw32-windres',
-    'windres',
     'C:\\msys64\\mingw64\\bin\\windres.exe',
     'C:\\mingw64\\bin\\windres.exe',
+    'C:\\ProgramData\\mingw64\\mingw64\\bin\\windres.exe',
+    'windres',
   ]);
   const gppCmd = findTool([
     'x86_64-w64-mingw32-g++',
-    'g++',
     'C:\\msys64\\mingw64\\bin\\g++.exe',
     'C:\\mingw64\\bin\\g++.exe',
+    'C:\\ProgramData\\mingw64\\mingw64\\bin\\g++.exe',
+    'g++',
   ]);
 
   if (!windresCmd || !gppCmd) {

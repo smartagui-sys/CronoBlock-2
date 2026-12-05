@@ -7,7 +7,7 @@
 
   <p>
     <a href="../../releases/latest">
-      <img src="https://img.shields.io/badge/latest-v1.3.9-4D8EFF?style=flat-square&labelColor=1E293B" alt="Última versión" />
+      <img src="https://img.shields.io/badge/latest-v1.3.10-4D8EFF?style=flat-square&labelColor=1E293B" alt="Última versión" />
     </a>
     <a href="./downloads/windows/CronoBlock.exe?raw=true">
       <img src="https://img.shields.io/badge/Windows-.exe-0078D4?style=flat-square&logo=windows&logoColor=white&labelColor=1E293B" alt="Descargar Windows EXE" />

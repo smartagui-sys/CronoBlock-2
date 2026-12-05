@@ -94,6 +94,13 @@ jobs:
           name: CronoBlock-WebBundle
           path: release-assets
 
+      - name: Preparar archivos iniciales del Release
+        run: |
+          if [ -f release-assets/public/version.json ]; then
+            mv -f release-assets/public/version.json release-assets/version.json
+          fi
+          ls -lh release-assets
+
       - name: Publicar Release v${{ steps.meta.outputs.version }} en GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -111,6 +118,8 @@ jobs:
             - **iOS (iPhone / iPad):** descarga `CronoBlock.ipa` e instálalo con Sideloadly, AltStore o Xcode.
             - **Android (.apk):** descarga `CronoBlock.apk` y ábrelo en tu teléfono para instalar.
             - **Actualización rápida en app:** `CronoBlock-WebBundle.zip` + `version.json` para actualizar al instante sin abrir el navegador.
+
+            > **Nota:** Si acabas de subir cambios, los archivos `.exe`, `.apk` e `.ipa` aparecen automáticamente entre 2 y 6 minutos después de crearse el release.
           files: release-assets/*
 
   build-windows:
@@ -142,24 +151,25 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
-          export PATH="/c/msys64/mingw64/bin:/c/mingw64/bin:$PATH"
+          export PATH="/c/msys64/mingw64/bin:/c/mingw64/bin:/c/ProgramData/mingw64/mingw64/bin:$PATH"
           rm -rf public/assets/aistudio
           npm install --legacy-peer-deps --prefer-offline
           npm run build
-          if command -v windres >/dev/null 2>&1 && command -v g++ >/dev/null 2>&1; then
-            node scripts/build-win-exe.mjs --skip-web-build
-          fi
           npx electron-builder --win --publish never
-          ls -lh release-win downloads/windows
+          if [ -x /c/msys64/mingw64/bin/g++.exe ] || [ -x /c/mingw64/bin/g++.exe ] || [ -x /c/ProgramData/mingw64/mingw64/bin/g++.exe ]; then
+            node scripts/build-win-exe.mjs --skip-web-build || echo "::warning::No se pudo recompilar CronoBlock.exe directo; se usará el ejecutable existente."
+          fi
+          mkdir -p win-artifacts
+          cp -f release-win/*.exe win-artifacts/ 2>/dev/null || true
+          cp -f downloads/windows/CronoBlock.exe win-artifacts/ 2>/dev/null || true
+          ls -lh win-artifacts
 
       - name: Subir artefactos Windows (.exe)
         uses: actions/upload-artifact@v4
         with:
           name: CronoBlock-Windows-EXE
-          path: |
-            release-win/CronoBlock-Setup.exe
-            release-win/CronoBlock-Portable.exe
-            downloads/windows/CronoBlock.exe
+          path: win-artifacts/*.exe
+          if-no-files-found: error
           retention-days: 30
 
   build-android:
@@ -215,42 +225,54 @@ jobs:
           path: CronoBlock.apk
           retention-days: 30
 
-  attach-windows-android:
-    name: Adjuntar Windows (.exe) y Android (.apk)
-    needs: [publish-release, build-windows, build-android]
-    if: always() && needs.publish-release.result == 'success' && (needs.build-windows.result == 'success' || needs.build-android.result == 'success')
+  attach-windows:
+    name: Adjuntar Windows (.exe)
+    needs: [publish-release, build-windows]
+    if: always() && needs.publish-release.result == 'success' && needs.build-windows.result == 'success'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar binario Windows (.exe)
-        if: needs.build-windows.result == 'success'
+      - name: Descargar binarios Windows (.exe)
         uses: actions/download-artifact@v4
         with:
           name: CronoBlock-Windows-EXE
           path: release-assets
 
-      - name: Descargar binario Android (.apk)
-        if: needs.build-android.result == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: CronoBlock-Android-APK
-          path: release-assets
-
-      - name: Preparar ejecutables
+      - name: Preparar ejecutables Windows
         run: |
-          find release-assets -mindepth 2 -type f \( -name "*.exe" -o -name "*.apk" \) -exec mv -n {} release-assets/ \;
+          find release-assets -mindepth 2 -type f -name "*.exe" -exec mv -n {} release-assets/ \;
           ls -lh release-assets
 
-      - name: Adjuntar Windows y Android al Release v${{ needs.publish-release.outputs.version }}
+      - name: Adjuntar Windows (.exe) al Release v${{ needs.publish-release.outputs.version }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.publish-release.outputs.version }}
           make_latest: true
           overwrite_files: true
           fail_on_unmatched_files: false
-          files: |
-            release-assets/*.exe
-            release-assets/*.apk
+          files: release-assets/*.exe
+
+  attach-android:
+    name: Adjuntar Android (.apk)
+    needs: [publish-release, attach-windows, build-android]
+    if: always() && needs.publish-release.result == 'success' && needs.build-android.result == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar binario Android (.apk)
+        uses: actions/download-artifact@v4
+        with:
+          name: CronoBlock-Android-APK
+          path: release-assets
+
+      - name: Adjuntar Android (.apk) al Release v${{ needs.publish-release.outputs.version }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.publish-release.outputs.version }}
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: false
+          files: release-assets/*.apk
 
   build-ios:
     name: Compilar iOS (.ipa)
@@ -322,7 +344,7 @@ jobs:
 
   attach-ios:
     name: Adjuntar iOS (.ipa)
-    needs: [publish-release, attach-windows-android, build-ios]
+    needs: [publish-release, attach-android, build-ios]
     if: always() && needs.publish-release.result == 'success' && needs.build-ios.result == 'success'
     runs-on: ubuntu-latest
 

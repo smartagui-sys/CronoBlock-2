@@ -21,7 +21,7 @@ const BUNDLED_DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.join(__dirname, 'icon.ico');
 
 const GITHUB_OWNER = 'smartagui-sys';
-const GITHUB_REPO = 'CronoBlock';
+const GITHUB_REPO = 'CronoBlock-2';
 const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/HEAD/public/version.json`;
 const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 
