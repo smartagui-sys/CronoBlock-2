@@ -1,5 +1,7 @@
 import React from 'react';
-import { AlertTriangle, RotateCw } from 'lucide-react';
+import { signOut } from 'firebase/auth';
+import { AlertTriangle, LogOut, RotateCw } from 'lucide-react';
+import { auth } from '../firebase';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -50,14 +52,27 @@ export class ErrorBoundary extends React.Component<
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-lg"
-            >
-              <RotateCw className="w-4 h-4" />
-              <span>Recargar CronoBlock</span>
-            </button>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-lg"
+              >
+                <RotateCw className="w-4 h-4" />
+                <span>Recargar CronoBlock</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  void signOut(auth).finally(() => window.location.reload());
+                }}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest font-label text-label-md"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Cerrar sesión y continuar local</span>
+              </button>
+            </div>
           </div>
         </div>
       );

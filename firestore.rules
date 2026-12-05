@@ -219,7 +219,7 @@ service cloud.firestore {
       allow get: if isOwner(userId)
         && isValidId(userId)
         && isValidId(blockId)
-        && existing().ownerId == request.auth.uid;
+        && (resource == null || existing().ownerId == request.auth.uid);
       allow list: if isOwner(userId)
         && existing().ownerId == request.auth.uid;
       allow create: if isOwner(userId)
@@ -254,7 +254,7 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidId(prefId)
         && prefId == 'app'
-        && existing().ownerId == request.auth.uid;
+        && (resource == null || existing().ownerId == request.auth.uid);
       allow create: if isOwner(userId)
         && isValidId(userId)
         && isValidId(prefId)

@@ -122,8 +122,20 @@ function run() {
   console.log(`Versión actualizada a v${nextVersion} (compilación ${nextCode}) en todas las plataformas.`);
 
   if (!opts.skipBuild) {
-    console.log('Recompilando ejecutable de Windows y sincronizando Android/iOS...');
-    execSync('npm run build:win:direct', { stdio: 'inherit', cwd: rootDir });
+    let hasMingw = false;
+    try {
+      execSync('command -v x86_64-w64-mingw32-windres', { stdio: 'ignore' });
+      hasMingw = true;
+    } catch {
+      hasMingw = false;
+    }
+
+    if (hasMingw) {
+      console.log('Recompilando ejecutable de Windows y sincronizando Android/iOS...');
+      execSync('npm run build:win:direct', { stdio: 'inherit', cwd: rootDir });
+    } else {
+      console.log('Sincronizando Android/iOS...');
+    }
     execSync('npm run cap:sync', { stdio: 'inherit', cwd: rootDir });
   }
 }
