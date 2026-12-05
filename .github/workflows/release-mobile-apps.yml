@@ -1,4 +1,4 @@
-name: Descargas Windows, iOS y Android (CronoBlock)
+name: Descargas Windows, Mac, iOS y Android (CronoBlock)
 
 on:
   workflow_dispatch:
@@ -105,7 +105,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.meta.outputs.version }}
-          name: CronoBlock v${{ steps.meta.outputs.version }} — Windows, iOS y Android
+          name: CronoBlock v${{ steps.meta.outputs.version }} — Windows, Mac, iOS y Android
           make_latest: true
           overwrite_files: true
           fail_on_unmatched_files: false
@@ -115,11 +115,12 @@ jobs:
 
             ## Descargar CronoBlock
             - **Windows (.exe):** descarga `CronoBlock-Setup.exe` (instalador), `CronoBlock-Portable.exe` (Electron portátil) o `CronoBlock.exe` (ejecutable directo ligero).
+            - **Mac (Apple Silicon + Intel):** descarga `CronoBlock-Mac.dmg` (instalador arrastrando a Aplicaciones) o `CronoBlock-Mac.zip` (app comprimida).
             - **iOS (iPhone / iPad):** descarga `CronoBlock.ipa` e instálalo con Sideloadly, AltStore o Xcode.
             - **Android (.apk):** descarga `CronoBlock.apk` y ábrelo en tu teléfono para instalar.
             - **Actualización rápida en app:** `CronoBlock-WebBundle.zip` + `version.json` para actualizar al instante sin abrir el navegador.
 
-            > **Nota:** Si acabas de subir cambios, los archivos `.exe`, `.apk` e `.ipa` aparecen automáticamente entre 2 y 6 minutos después de crearse el release.
+            > **Nota:** Si acabas de subir cambios, los archivos `.exe`, `.dmg`, `.zip`, `.apk` e `.ipa` aparecen automáticamente entre 2 y 7 minutos después de crearse el release.
           files: release-assets/*
 
   build-windows:
@@ -252,9 +253,85 @@ jobs:
           fail_on_unmatched_files: false
           files: release-assets/*.exe
 
+  build-mac:
+    name: Compilar Mac (.dmg / .zip)
+    runs-on: macos-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cachear npm y Electron Builder (Mac)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: mac-electron-${{ hashFiles('package.json') }}
+          restore-keys: |
+            mac-electron-
+
+      - name: Instalar dependencias y compilar para Mac (Universal)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          rm -rf public/assets/aistudio
+          npm install --legacy-peer-deps --prefer-offline
+          npm run build
+          npx electron-builder --mac --config.directories.output=release-mac --publish never
+          mkdir -p mac-artifacts
+          cp -f release-mac/*.dmg mac-artifacts/ 2>/dev/null || true
+          cp -f release-mac/*.zip mac-artifacts/ 2>/dev/null || true
+          ls -lh mac-artifacts
+
+      - name: Subir artefactos Mac (.dmg y .zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CronoBlock-Mac-APP
+          path: |
+            mac-artifacts/*.dmg
+            mac-artifacts/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  attach-mac:
+    name: Adjuntar Mac (.dmg / .zip)
+    needs: [publish-release, attach-windows, build-mac]
+    if: always() && needs.publish-release.result == 'success' && needs.build-mac.result == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar binarios Mac
+        uses: actions/download-artifact@v4
+        with:
+          name: CronoBlock-Mac-APP
+          path: release-assets
+
+      - name: Preparar archivos Mac
+        run: |
+          find release-assets -mindepth 2 -type f \( -name "*.dmg" -o -name "*.zip" \) -exec mv -n {} release-assets/ \;
+          ls -lh release-assets
+
+      - name: Adjuntar Mac al Release v${{ needs.publish-release.outputs.version }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.publish-release.outputs.version }}
+          make_latest: true
+          overwrite_files: true
+          fail_on_unmatched_files: false
+          files: |
+            release-assets/*.dmg
+            release-assets/*.zip
+
   attach-android:
     name: Adjuntar Android (.apk)
-    needs: [publish-release, attach-windows, build-android]
+    needs: [publish-release, attach-mac, build-android]
     if: always() && needs.publish-release.result == 'success' && needs.build-android.result == 'success'
     runs-on: ubuntu-latest
 

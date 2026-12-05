@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { User, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { Bell, Check, ChevronLeft, ChevronRight, Clock, Search, X } from 'lucide-react';
 import { INITIAL_BLOCKS } from './data/initialBlocks';
 import {
@@ -33,18 +32,6 @@ import {
   sendMobileOrDesktopNotification,
   syncNativeBlockReminders,
 } from './utils/notificationUtils';
-import { auth, googleProvider } from './firebase';
-import {
-  deleteCloudBlock,
-  ensureUserProfile,
-  pushAllLocalBlocksToCloud,
-  saveCloudPreferences,
-  subscribeUserBlocks,
-  subscribeUserPreferences,
-  syncInitialBlocksForUser,
-  upsertCloudBlock,
-  upsertCloudBlocksBatch,
-} from './utils/cloudSync';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { WeekGrid } from './components/WeekGrid';
@@ -53,7 +40,6 @@ import { SummaryView } from './components/SummaryView';
 import { BlockModal } from './components/BlockModal';
 import { BlockInfoModal } from './components/BlockInfoModal';
 import { LocalPhotosModal } from './components/LocalPhotosModal';
-import { AccountSyncModal } from './components/AccountSyncModal';
 import {
   CustomThemePreferences,
   DEFAULT_THEME_PREFERENCES,
@@ -65,7 +51,6 @@ import {
 } from './utils/themeUtils';
 
 const STORAGE_BLOCKS_KEY = 'cronoblock_blocks_v1';
-const STORAGE_LOCAL_EDITS_KEY = 'cronoblock_has_local_edits_v1';
 const STORAGE_THEME_KEY = 'cronoblock_theme_v1';
 const STORAGE_LEGACY_BG_COLOR_KEY = 'cronoblock_bg_color_v1';
 const STORAGE_THEME_PREFS_KEY = 'cronoblock_theme_prefs_v2';
@@ -220,29 +205,8 @@ export default function App() {
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
   const photoPickerCallbackRef = useRef<((added: BlockPhoto[]) => void) | null>(null);
 
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [isCloudSyncing, setIsCloudSyncing] = useState(false);
-  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
-  const [syncErrorMsg, setSyncErrorMsg] = useState<string | null>(null);
-  const [fatalSyncError, setFatalSyncError] = useState<Error | null>(null);
-
-  if (fatalSyncError) {
-    throw fatalSyncError;
-  }
-
   const blocksRef = useRef<TimeBlock[]>(blocks);
   blocksRef.current = blocks;
-  const cloudBlockIdsRef = useRef<Set<string>>(new Set());
-  const suppressPrefUploadRef = useRef(false);
-
-  const markLocalEdits = useCallback(() => {
-    try {
-      localStorage.setItem(STORAGE_LOCAL_EDITS_KEY, '1');
-    } catch {
-      // ignore
-    }
-  }, []);
 
   const [modalState, setModalState] = useState<ModalState>({
     isOpen: false,
@@ -282,124 +246,6 @@ export default function App() {
     }
     void syncNativeBlockReminders(blocks, notificationsEnabled);
   }, [blocks, notificationsEnabled]);
-
-  // Firebase Auth & Real-time Multi-Device Firestore Sync
-  useEffect(() => {
-    let unsubBlocks: (() => void) | null = null;
-    let unsubPrefs: (() => void) | null = null;
-    let activeSession = true;
-
-    const unsubAuth = onAuthStateChanged(auth, async (user) => {
-      if (unsubBlocks) {
-        unsubBlocks();
-        unsubBlocks = null;
-      }
-      if (unsubPrefs) {
-        unsubPrefs();
-        unsubPrefs = null;
-      }
-
-      if (!activeSession) return;
-      setCurrentUser(user);
-      setAuthReady(true);
-
-      if (!user) {
-        cloudBlockIdsRef.current = new Set();
-        setIsCloudSyncing(false);
-        return;
-      }
-
-      setIsCloudSyncing(true);
-      setSyncErrorMsg(null);
-
-      try {
-        await ensureUserProfile(user);
-        if (!activeSession) return;
-
-        let hasLocalEdits = false;
-        try {
-          hasLocalEdits = localStorage.getItem(STORAGE_LOCAL_EDITS_KEY) === '1';
-        } catch {
-          // ignore
-        }
-
-        const { uploadedCount } = await syncInitialBlocksForUser(
-          user.uid,
-          blocksRef.current,
-          hasLocalEdits,
-          INITIAL_BLOCKS
-        );
-        if (!activeSession) return;
-
-        let firstSnapshot = true;
-        unsubBlocks = subscribeUserBlocks(
-          user.uid,
-          (cloudBlocks, cloudIds) => {
-            if (!activeSession) return;
-            cloudBlockIdsRef.current = cloudIds;
-            setBlocks(cloudBlocks);
-            setIsCloudSyncing(false);
-
-            if (firstSnapshot) {
-              firstSnapshot = false;
-              try {
-                localStorage.setItem(STORAGE_LOCAL_EDITS_KEY, '1');
-              } catch {
-                // ignore
-              }
-              if (uploadedCount > 0) {
-                setToast({
-                  message: `Cuenta conectada · ${uploadedCount} bloques respaldados en la nube`,
-                });
-              } else {
-                setToast({
-                  message: `Cuenta sincronizada · ${cloudBlocks.length} bloques cargados`,
-                });
-              }
-            }
-          },
-          (err) => {
-            if (!activeSession) return;
-            setIsCloudSyncing(false);
-            setFatalSyncError(err);
-          }
-        );
-
-        unsubPrefs = subscribeUserPreferences(
-          user.uid,
-          (cloudMode, cloudPrefs) => {
-            if (!activeSession) return;
-            suppressPrefUploadRef.current = true;
-            setThemeMode(cloudMode);
-            setThemePrefs(cloudPrefs);
-            window.setTimeout(() => {
-              suppressPrefUploadRef.current = false;
-            }, 150);
-          },
-          (err) => {
-            if (!activeSession) return;
-            setFatalSyncError(err);
-          }
-        );
-      } catch (err) {
-        if (!activeSession) return;
-        setIsCloudSyncing(false);
-        const msg = err instanceof Error ? err.message : String(err);
-        setSyncErrorMsg(
-          msg.includes('Missing or insufficient permissions')
-            ? 'No se pudo acceder a la cuenta. Verifica que tu correo esté verificado e intenta de nuevo.'
-            : 'No se pudo sincronizar en este momento. Revisa tu conexión.'
-        );
-      }
-    });
-
-    return () => {
-      activeSession = false;
-      unsubAuth();
-      if (unsubBlocks) unsubBlocks();
-      if (unsubPrefs) unsubPrefs();
-    };
-  }, []);
 
   useEffect(() => {
     void getEffectiveNotificationPermission().then((perm) => {
@@ -661,18 +507,6 @@ export default function App() {
         ...prev.map((b) => (b.id === existingId ? updatedBlock : b)),
         ...extraBlocks,
       ]);
-      if (currentUser) {
-        const known = cloudBlockIdsRef.current.has(existingId);
-        cloudBlockIdsRef.current.add(existingId);
-        void upsertCloudBlock(currentUser.uid, updatedBlock, known);
-        if (extraBlocks.length > 0) {
-          const prevIds = new Set(cloudBlockIdsRef.current);
-          extraBlocks.forEach((b) => cloudBlockIdsRef.current.add(b.id));
-          void upsertCloudBlocksBatch(currentUser.uid, extraBlocks, prevIds);
-        }
-      } else {
-        markLocalEdits();
-      }
       setToast({
         message:
           extraBlocks.length > 0
@@ -685,14 +519,6 @@ export default function App() {
         id: makeBlockId(),
       };
       setBlocks((prev) => [...prev, newBlock, ...extraBlocks]);
-      if (currentUser) {
-        const allCreated = [newBlock, ...extraBlocks];
-        const prevIds = new Set(cloudBlockIdsRef.current);
-        allCreated.forEach((b) => cloudBlockIdsRef.current.add(b.id));
-        void upsertCloudBlocksBatch(currentUser.uid, allCreated, prevIds);
-      } else {
-        markLocalEdits();
-      }
       setToast({
         message:
           extraBlocks.length > 0
@@ -724,12 +550,6 @@ export default function App() {
     };
 
     setBlocks((prev) => [...prev, duplicated]);
-    if (currentUser) {
-      cloudBlockIdsRef.current.add(duplicated.id);
-      void upsertCloudBlock(currentUser.uid, duplicated, false);
-    } else {
-      markLocalEdits();
-    }
     setSelectedBlockId(null);
     setModalState((prev) => ({ ...prev, isOpen: false }));
     setToast({ message: `Bloque duplicado (${copyStart} – ${copyEnd})` });
@@ -738,12 +558,6 @@ export default function App() {
   const handleDeleteBlock = (id: string) => {
     const target = blocksRef.current.find((b) => b.id === id);
     setBlocks((prev) => prev.filter((b) => b.id !== id));
-    if (currentUser) {
-      cloudBlockIdsRef.current.delete(id);
-      void deleteCloudBlock(currentUser.uid, id);
-    } else {
-      markLocalEdits();
-    }
     setSelectedBlockId((prev) => (prev === id ? null : prev));
     setModalState((prev) => ({ ...prev, isOpen: false }));
     if (target) {
@@ -755,42 +569,27 @@ export default function App() {
     if (!toast?.undoBlock) return;
     const restored = toast.undoBlock;
     setBlocks((prev) => [...prev, restored]);
-    if (currentUser) {
-      cloudBlockIdsRef.current.add(restored.id);
-      void upsertCloudBlock(currentUser.uid, restored, false);
-    } else {
-      markLocalEdits();
-    }
     setToast(null);
   };
 
   const handleToggleComplete = (id: string) => {
-    const existing = blocksRef.current.find((b) => b.id === id);
-    if (!existing) return;
-    const updated: TimeBlock = { ...existing, completed: !existing.completed };
-    setBlocks((prev) => prev.map((b) => (b.id === id ? updated : b)));
-    if (currentUser) {
-      void upsertCloudBlock(currentUser.uid, updated, cloudBlockIdsRef.current.has(id));
-    } else {
-      markLocalEdits();
-    }
+    setBlocks((prev) =>
+      prev.map((b) => (b.id === id ? { ...b, completed: !b.completed } : b))
+    );
   };
 
   const handleToggleSubtask = (blockId: string, subtaskId: string) => {
-    const existing = blocksRef.current.find((b) => b.id === blockId);
-    if (!existing || !existing.subtasks) return;
-    const updated: TimeBlock = {
-      ...existing,
-      subtasks: existing.subtasks.map((s) =>
-        s.id === subtaskId ? { ...s, done: !s.done } : s
-      ),
-    };
-    setBlocks((prev) => prev.map((b) => (b.id === blockId ? updated : b)));
-    if (currentUser) {
-      void upsertCloudBlock(currentUser.uid, updated, cloudBlockIdsRef.current.has(blockId));
-    } else {
-      markLocalEdits();
-    }
+    setBlocks((prev) =>
+      prev.map((b) => {
+        if (b.id !== blockId || !b.subtasks) return b;
+        return {
+          ...b,
+          subtasks: b.subtasks.map((s) =>
+            s.id === subtaskId ? { ...s, done: !s.done } : s
+          ),
+        };
+      })
+    );
   };
 
   const handleRequestPhotos = useCallback((onPicked: (added: BlockPhoto[]) => void) => {
@@ -798,50 +597,34 @@ export default function App() {
     setIsPhotoPickerOpen(true);
   }, []);
 
-  const handleAddPhotosToBlock = useCallback(
-    (blockId: string, added: BlockPhoto[]) => {
-      if (added.length === 0) return;
-      const existingBlock = blocksRef.current.find((b) => b.id === blockId);
-      if (!existingBlock) return;
-      const existingPhotos = existingBlock.photos ?? [];
-      const existingIds = new Set(existingPhotos.map((p) => p.id));
-      const nextPhotos = [...existingPhotos, ...added.filter((a) => !existingIds.has(a.id))];
-      const updated: TimeBlock = { ...existingBlock, photos: nextPhotos };
+  const handleAddPhotosToBlock = useCallback((blockId: string, added: BlockPhoto[]) => {
+    if (added.length === 0) return;
+    setBlocks((prev) =>
+      prev.map((b) => {
+        if (b.id !== blockId) return b;
+        const existingPhotos = b.photos ?? [];
+        const existingIds = new Set(existingPhotos.map((p) => p.id));
+        const nextPhotos = [...existingPhotos, ...added.filter((a) => !existingIds.has(a.id))];
+        return { ...b, photos: nextPhotos };
+      })
+    );
+    setToast({
+      message:
+        added.length === 1
+          ? 'Foto agregada al bloque'
+          : `${added.length} fotos agregadas al bloque`,
+    });
+  }, []);
 
-      setBlocks((prev) => prev.map((b) => (b.id === blockId ? updated : b)));
-      if (currentUser) {
-        void upsertCloudBlock(currentUser.uid, updated, cloudBlockIdsRef.current.has(blockId));
-      } else {
-        markLocalEdits();
-      }
-      setToast({
-        message:
-          added.length === 1
-            ? 'Foto agregada al bloque'
-            : `${added.length} fotos agregadas al bloque`,
-      });
-    },
-    [currentUser, markLocalEdits]
-  );
-
-  const handleRemovePhotoFromBlock = useCallback(
-    (blockId: string, photoId: string) => {
-      const existingBlock = blocksRef.current.find((b) => b.id === blockId);
-      if (!existingBlock || !existingBlock.photos) return;
-      const remaining = existingBlock.photos.filter((p) => p.id !== photoId);
-      const updated: TimeBlock = {
-        ...existingBlock,
-        photos: remaining.length > 0 ? remaining : undefined,
-      };
-      setBlocks((prev) => prev.map((b) => (b.id === blockId ? updated : b)));
-      if (currentUser) {
-        void upsertCloudBlock(currentUser.uid, updated, cloudBlockIdsRef.current.has(blockId));
-      } else {
-        markLocalEdits();
-      }
-    },
-    [currentUser, markLocalEdits]
-  );
+  const handleRemovePhotoFromBlock = useCallback((blockId: string, photoId: string) => {
+    setBlocks((prev) =>
+      prev.map((b) => {
+        if (b.id !== blockId || !b.photos) return b;
+        const remaining = b.photos.filter((p) => p.id !== photoId);
+        return { ...b, photos: remaining.length > 0 ? remaining : undefined };
+      })
+    );
+  }, []);
 
   const handleMoveBlock = (
     id: string,
@@ -849,32 +632,19 @@ export default function App() {
     newStartTime: string,
     newEndTime: string
   ) => {
-    const existing = blocksRef.current.find((b) => b.id === id);
-    if (!existing) return;
-    const updated: TimeBlock = {
-      ...existing,
-      dayIndex: newDayIndex,
-      startTime: newStartTime,
-      endTime: newEndTime,
-    };
-    setBlocks((prev) => prev.map((b) => (b.id === id ? updated : b)));
-    if (currentUser) {
-      void upsertCloudBlock(currentUser.uid, updated, cloudBlockIdsRef.current.has(id));
-    } else {
-      markLocalEdits();
-    }
+    setBlocks((prev) =>
+      prev.map((b) =>
+        b.id === id
+          ? { ...b, dayIndex: newDayIndex, startTime: newStartTime, endTime: newEndTime }
+          : b
+      )
+    );
   };
 
   const handleResizeBlock = (id: string, newEndTime: string) => {
-    const existing = blocksRef.current.find((b) => b.id === id);
-    if (!existing) return;
-    const updated: TimeBlock = { ...existing, endTime: newEndTime };
-    setBlocks((prev) => prev.map((b) => (b.id === id ? updated : b)));
-    if (currentUser) {
-      void upsertCloudBlock(currentUser.uid, updated, cloudBlockIdsRef.current.has(id));
-    } else {
-      markLocalEdits();
-    }
+    setBlocks((prev) =>
+      prev.map((b) => (b.id === id ? { ...b, endTime: newEndTime } : b))
+    );
   };
 
   const handleDropTemplate = (
@@ -899,12 +669,6 @@ export default function App() {
       completed: false,
     };
     setBlocks((prev) => [...prev, newBlock]);
-    if (currentUser) {
-      cloudBlockIdsRef.current.add(newBlock.id);
-      void upsertCloudBlock(currentUser.uid, newBlock, false);
-    } else {
-      markLocalEdits();
-    }
     setToast({ message: `Plantilla añadida: ${template.title}` });
   };
 
@@ -922,77 +686,12 @@ export default function App() {
   };
 
   const handleResetSampleData = () => {
-    const previousIds = Array.from(cloudBlockIdsRef.current);
-    const prevIdSet = new Set(previousIds);
-    const sampleIdSet = new Set(INITIAL_BLOCKS.map((b) => b.id));
     setBlocks(INITIAL_BLOCKS);
     setWeekStart(DEFAULT_WEEK_START);
     handleShowAllCategories();
     setPriorityFilter('all');
     setSearchQuery('');
-    if (currentUser) {
-      for (const oldId of previousIds) {
-        if (!sampleIdSet.has(oldId)) {
-          cloudBlockIdsRef.current.delete(oldId);
-          void deleteCloudBlock(currentUser.uid, oldId);
-        }
-      }
-      INITIAL_BLOCKS.forEach((b) => cloudBlockIdsRef.current.add(b.id));
-      void upsertCloudBlocksBatch(currentUser.uid, INITIAL_BLOCKS, prevIdSet);
-    }
     setToast({ message: 'Semana de ejemplo restablecida' });
-  };
-
-  const handleGoogleSignIn = async () => {
-    setSyncErrorMsg(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-      setIsAccountModalOpen(false);
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return;
-      }
-      if (code === 'auth/popup-blocked') {
-        setSyncErrorMsg('El navegador bloqueó la ventana de Google. Habilita ventanas emergentes.');
-        return;
-      }
-      if (code === 'auth/unauthorized-domain') {
-        const currentHost = window.location.hostname || window.location.origin;
-        setSyncErrorMsg(
-          `El dominio "${currentHost}" no está autorizado en Firebase Auth. Actualiza al último instalador o autoriza "${currentHost}" en Firebase Console → Authentication → Settings → Authorized domains.`
-        );
-        return;
-      }
-      if (code === 'auth/operation-not-supported-in-this-environment') {
-        setSyncErrorMsg(
-          'El inicio de sesión con Google requiere abrir la aplicación desde el navegador web HTTPS.'
-        );
-        return;
-      }
-      setSyncErrorMsg('No se pudo iniciar sesión con Google. Intenta de nuevo.');
-    }
-  };
-
-  const handleSignOut = async () => {
-    setSyncErrorMsg(null);
-    try {
-      await signOut(auth);
-      setToast({ message: 'Sesión cerrada. Tus bloques siguen disponibles en este equipo.' });
-    } catch {
-      setSyncErrorMsg('No se pudo cerrar la sesión.');
-    }
-  };
-
-  const handlePushLocalBlocks = async () => {
-    if (!currentUser) return;
-    setSyncErrorMsg(null);
-    try {
-      const count = await pushAllLocalBlocksToCloud(currentUser.uid, blocksRef.current);
-      setToast({ message: `${count} bloques respaldados en tu cuenta` });
-    } catch {
-      setSyncErrorMsg('No se pudieron subir los bloques locales.');
-    }
   };
 
   const handleToggleNotifications = async () => {
@@ -1046,11 +745,9 @@ export default function App() {
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
       <Header
         activeView={activeView}
-        currentUser={currentUser}
         onChangeView={setActiveView}
         onCreateBlock={() => openCreateModal(1, '09:00')}
         onToggleMobileSidebar={() => setIsMobileSidebarOpen(true)}
-        onOpenAccountSync={() => setIsAccountModalOpen(true)}
       />
 
       <div className="flex-1 flex min-h-0">
@@ -1066,7 +763,6 @@ export default function App() {
           soundEnabled={soundEnabled}
           browserPermission={browserPermission}
           notificationHistory={notificationHistory}
-          currentUser={currentUser}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onSelectWeekStart={setWeekStart}
           onToggleCategory={handleToggleCategory}
@@ -1074,9 +770,6 @@ export default function App() {
           onUseTemplate={(tpl) => openCreateModal(1, '09:00', tpl)}
           onSetThemeMode={(mode: ThemeMode) => {
             setThemeMode(mode);
-            if (currentUser && !suppressPrefUploadRef.current) {
-              void saveCloudPreferences(currentUser.uid, mode, themePrefs);
-            }
           }}
           onUpdateModeColors={(mode: ThemeMode, patch: Partial<ModeThemeColors>) => {
             const nextPrefs: CustomThemePreferences = {
@@ -1094,9 +787,6 @@ export default function App() {
             };
             setThemeMode(mode);
             setThemePrefs(nextPrefs);
-            if (currentUser && !suppressPrefUploadRef.current) {
-              void saveCloudPreferences(currentUser.uid, mode, nextPrefs);
-            }
           }}
           onResetModeColors={(mode: ThemeMode) => {
             const nextPrefs: CustomThemePreferences = {
@@ -1104,9 +794,6 @@ export default function App() {
               [mode]: { background: '', accent: '' },
             };
             setThemePrefs(nextPrefs);
-            if (currentUser && !suppressPrefUploadRef.current) {
-              void saveCloudPreferences(currentUser.uid, themeMode, nextPrefs);
-            }
           }}
           onResetSampleData={handleResetSampleData}
           onToggleNotifications={handleToggleNotifications}
@@ -1114,7 +801,6 @@ export default function App() {
           onTestNotification={handleTestNotification}
           onClearNotifications={() => setNotificationHistory([])}
           onSelectNotificationBlock={handleSelectNotificationBlock}
-          onOpenAccountSync={() => setIsAccountModalOpen(true)}
         />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
@@ -1290,23 +976,6 @@ export default function App() {
         onSelectPhotos={(picked) => {
           photoPickerCallbackRef.current?.(picked);
         }}
-      />
-
-      {/* Multi-device Account Sync Modal */}
-      <AccountSyncModal
-        isOpen={isAccountModalOpen}
-        user={currentUser}
-        authReady={authReady}
-        isSyncing={isCloudSyncing}
-        blockCount={blocks.length}
-        errorMsg={syncErrorMsg}
-        onClose={() => {
-          setIsAccountModalOpen(false);
-          setSyncErrorMsg(null);
-        }}
-        onSignIn={handleGoogleSignIn}
-        onSignOut={handleSignOut}
-        onPushLocalBlocks={handlePushLocalBlocks}
       />
 
       {/* Active In-App Reminder Notification Card */}

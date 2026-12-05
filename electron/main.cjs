@@ -12,19 +12,31 @@ const {
 const path = require('path');
 const fs = require('fs');
 const zlib = require('zlib');
+const { pathToFileURL } = require('url');
 
-const BUNDLED_VERSION = '1.3.11';
-const BUNDLED_VERSION_CODE = 14;
+const BUNDLED_VERSION = '1.3.14';
+const BUNDLED_VERSION_CODE = 17;
 const BUNDLED_DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.join(__dirname, 'icon.ico');
-
-const APP_HOST = 'ace-momentum-rg33w.web.app';
-const APP_URL = `https://${APP_HOST}/index.html`;
+const MAC_ICON_PATH = path.join(__dirname, 'icon.png');
 
 const GITHUB_OWNER = 'smartagui-sys';
 const GITHUB_REPO = 'CronoBlock-2';
 const GITHUB_RAW_VERSION_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/HEAD/public/version.json`;
 const GITHUB_RELEASES_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+
+// Register secure custom origin so localStorage and native Windows Notifications work reliably
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'cronoblock',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -32,21 +44,6 @@ if (!gotLock) {
 }
 
 let mainWindow = null;
-
-const MIME_MAP = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.webmanifest': 'application/manifest+json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.txt': 'text/plain; charset=utf-8',
-};
 
 function getOtaPaths() {
   const userData = app.getPath('userData');
@@ -217,8 +214,8 @@ function createMainWindow() {
     minHeight: 620,
     title: 'CronoBlock — Planificador Semanal',
     backgroundColor: '#10131A',
-    icon: ICON_PATH,
-    autoHideMenuBar: true,
+    icon: process.platform === 'darwin' ? MAC_ICON_PATH : ICON_PATH,
+    autoHideMenuBar: process.platform !== 'darwin',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -227,36 +224,51 @@ function createMainWindow() {
     },
   });
 
-  Menu.setApplicationMenu(null);
+  if (process.platform === 'darwin') {
+    const macMenu = Menu.buildFromTemplate([
+      {
+        label: app.name,
+        submenu: [
+          { role: 'about', label: 'Acerca de CronoBlock' },
+          { type: 'separator' },
+          { role: 'services', label: 'Servicios' },
+          { type: 'separator' },
+          { role: 'hide', label: 'Ocultar CronoBlock' },
+          { role: 'hideOthers', label: 'Ocultar otros' },
+          { role: 'unhide', label: 'Mostrar todo' },
+          { type: 'separator' },
+          { role: 'quit', label: 'Salir de CronoBlock' },
+        ],
+      },
+      {
+        label: 'Edición',
+        submenu: [
+          { role: 'undo', label: 'Deshacer' },
+          { role: 'redo', label: 'Rehacer' },
+          { type: 'separator' },
+          { role: 'cut', label: 'Cortar' },
+          { role: 'copy', label: 'Copiar' },
+          { role: 'paste', label: 'Pegar' },
+          { role: 'selectAll', label: 'Seleccionar todo' },
+        ],
+      },
+      {
+        label: 'Ventana',
+        submenu: [
+          { role: 'minimize', label: 'Minimizar' },
+          { role: 'zoom', label: 'Zoom' },
+          { type: 'separator' },
+          { role: 'front', label: 'Traer todo al frente' },
+        ],
+      },
+    ]);
+    Menu.setApplicationMenu(macMenu);
+  } else {
+    Menu.setApplicationMenu(null);
+  }
 
-  // Allow Firebase Google Auth popups while opening unrelated links in Windows browser
+  // Open external links in default system browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    const isAuthPopup =
-      url === '' ||
-      url === 'about:blank' ||
-      url.startsWith(`https://${APP_HOST}`) ||
-      url.startsWith('https://accounts.google.com') ||
-      url.startsWith('https://accounts.youtube.com') ||
-      url.startsWith('https://ace-momentum-rg33w.firebaseapp.com') ||
-      url.includes('__/auth/');
-
-    if (isAuthPopup) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          width: 520,
-          height: 680,
-          autoHideMenuBar: true,
-          parent: mainWindow,
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-          },
-        },
-      };
-    }
-
     if (url.startsWith('https://') || url.startsWith('http://')) {
       void shell.openExternal(url);
     }
@@ -264,8 +276,7 @@ function createMainWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const isLocalApp = url.startsWith(`https://${APP_HOST}`);
-    if (!isLocalApp) {
+    if (!url.startsWith('cronoblock://')) {
       event.preventDefault();
       if (url.startsWith('https://') || url.startsWith('http://')) {
         void shell.openExternal(url);
@@ -273,7 +284,7 @@ function createMainWindow() {
     }
   });
 
-  void mainWindow.loadURL(APP_URL);
+  void mainWindow.loadURL('cronoblock://app/index.html');
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -288,16 +299,15 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
-  // Strip Electron/CronoBlock tokens from User-Agent so Google OAuth accepts sign-in cleanly
-  const cleanUserAgent = session.defaultSession
-    .getUserAgent()
-    .replace(/\s*Electron\/[^\s]+/gi, '')
-    .replace(/\s*cronoblock\/[^\s]+/gi, '');
-  session.defaultSession.setUserAgent(cleanUserAgent);
-
   // Set Windows AppUserModelId so toast notifications show "CronoBlock"
   if (process.platform === 'win32') {
     app.setAppUserModelId('app.cronoblock.planner');
+  } else if (process.platform === 'darwin' && app.dock && fs.existsSync(MAC_ICON_PATH)) {
+    try {
+      app.dock.setIcon(MAC_ICON_PATH);
+    } catch {
+      // ignore if dock icon cannot be set in packaged/headless environment
+    }
   }
 
   // Allow desktop notifications automatically inside the app
@@ -309,65 +319,29 @@ app.whenReady().then(() => {
     callback(false);
   });
 
-  // Serve local/OTA app files on Firebase-authorized origin (https://ace-momentum-rg33w.web.app)
-  // while forwarding all external HTTPS requests (Firebase Auth, Google OAuth, Firestore) natively.
-  protocol.handle('https', (request) => {
-    let reqUrl;
+  // Serve active dist (either OTA-updated bundle or bundled dist) from cronoblock://app/
+  protocol.handle('cronoblock', (request) => {
+    const activeDistDir = getActiveAppInfo().distDir;
     try {
-      reqUrl = new URL(request.url);
-    } catch {
-      return net.fetch(request, { bypassCustomProtocolHandlers: true });
-    }
-
-    if (reqUrl.hostname !== APP_HOST) {
-      return net.fetch(request, { bypassCustomProtocolHandlers: true });
-    }
-
-    return (async () => {
-      try {
-        let relPath = decodeURIComponent(reqUrl.pathname || '/');
-        if (relPath === '/' || relPath === '') {
-          relPath = '/index.html';
-        }
-        if (relPath === '/sw.js') {
-          return new Response(
-            'self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",()=>self.registration.unregister());',
-            {
-              status: 200,
-              headers: {
-                'Content-Type': 'application/javascript; charset=utf-8',
-                'Cache-Control': 'no-store',
-              },
-            }
-          );
-        }
-
-        const activeDistDir = getActiveAppInfo().distDir;
-        const candidatePath = path.resolve(activeDistDir, relPath.replace(/^\/+/, ''));
-        const withinDist =
-          candidatePath === activeDistDir || candidatePath.startsWith(activeDistDir + path.sep);
-
-        const finalPath =
-          withinDist && fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()
-            ? candidatePath
-            : path.join(activeDistDir, 'index.html');
-
-        const ext = path.extname(finalPath).toLowerCase();
-        const buf = await fs.promises.readFile(finalPath);
-        return new Response(buf, {
-          status: 200,
-          headers: {
-            'Content-Type': MIME_MAP[ext] || 'application/octet-stream',
-            'Cache-Control': 'no-cache',
-          },
-        });
-      } catch {
-        return new Response('Not Found', {
-          status: 404,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        });
+      const reqUrl = new URL(request.url);
+      let relPath = decodeURIComponent(reqUrl.pathname || '/');
+      if (relPath === '/' || relPath === '') {
+        relPath = '/index.html';
       }
-    })();
+
+      const candidatePath = path.resolve(activeDistDir, relPath.replace(/^\/+/, ''));
+      const withinDist =
+        candidatePath === activeDistDir || candidatePath.startsWith(activeDistDir + path.sep);
+
+      const finalPath =
+        withinDist && fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()
+          ? candidatePath
+          : path.join(activeDistDir, 'index.html');
+
+      return net.fetch(pathToFileURL(finalPath).toString());
+    } catch {
+      return net.fetch(pathToFileURL(path.join(activeDistDir, 'index.html')).toString());
+    }
   });
 
   ipcMain.on('cronoblock:set-window-theme', (_event, payload) => {
@@ -453,7 +427,9 @@ app.whenReady().then(() => {
         if (releaseRes && releaseRes.ok && releaseRes.data && Array.isArray(releaseRes.data.assets)) {
           const assets = releaseRes.data.assets;
           const bundleAsset = assets.find((a) => a.name === 'CronoBlock-WebBundle.zip');
-          const setupAsset = assets.find((a) => a.name === 'CronoBlock-Setup.exe');
+          const setupAssetName =
+            process.platform === 'darwin' ? 'CronoBlock-Mac.dmg' : 'CronoBlock-Setup.exe';
+          const setupAsset = assets.find((a) => a.name === setupAssetName);
           const versionJsonAsset = assets.find((a) => a.name === 'version.json');
 
           if (bundleAsset) {
@@ -638,7 +614,12 @@ app.whenReady().then(() => {
       }
 
       if (installerUrl) {
-        sendProgress('downloading', 10, 'Descargando instalador de Windows...');
+        const isMac = process.platform === 'darwin';
+        sendProgress(
+          'downloading',
+          10,
+          isMac ? 'Descargando instalador para Mac (.dmg)...' : 'Descargando instalador de Windows...'
+        );
         const res = await net.fetch(installerUrl, {
           headers: {
             ...headers,
@@ -649,10 +630,17 @@ app.whenReady().then(() => {
           return { ok: false, error: `Error al descargar instalador (${res.status}).` };
         }
         const ab = await res.arrayBuffer();
-        const exePath = path.join(app.getPath('downloads'), `CronoBlock-Setup-v${version || 'latest'}.exe`);
-        fs.writeFileSync(exePath, Buffer.from(ab));
-        sendProgress('reloading', 100, 'Abriendo instalador...');
-        await shell.openPath(exePath);
+        const installerFileName = isMac
+          ? `CronoBlock-Mac-v${version || 'latest'}.dmg`
+          : `CronoBlock-Setup-v${version || 'latest'}.exe`;
+        const installerPath = path.join(app.getPath('downloads'), installerFileName);
+        fs.writeFileSync(installerPath, Buffer.from(ab));
+        sendProgress(
+          'reloading',
+          100,
+          isMac ? 'Abriendo imagen de disco (.dmg)...' : 'Abriendo instalador...'
+        );
+        await shell.openPath(installerPath);
         return { ok: true, mode: 'installer' };
       }
 

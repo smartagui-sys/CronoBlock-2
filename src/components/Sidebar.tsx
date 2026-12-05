@@ -1,11 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { User } from 'firebase/auth';
 import {
   Bell,
   BellOff,
   ChevronLeft,
   ChevronRight,
-  Cloud,
   Moon,
   Palette,
   RotateCcw,
@@ -51,7 +49,6 @@ interface SidebarProps {
   soundEnabled: boolean;
   browserPermission: BrowserPermissionState;
   notificationHistory: AppNotification[];
-  currentUser: User | null;
   onCloseMobile: () => void;
   onSelectWeekStart: (weekStart: string) => void;
   onToggleCategory: (category: CategoryId) => void;
@@ -66,7 +63,6 @@ interface SidebarProps {
   onTestNotification: () => void;
   onClearNotifications: () => void;
   onSelectNotificationBlock: (blockId: string) => void;
-  onOpenAccountSync: () => void;
 }
 
 const MINI_WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -83,7 +79,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   soundEnabled,
   browserPermission,
   notificationHistory,
-  currentUser,
   onCloseMobile,
   onSelectWeekStart,
   onToggleCategory,
@@ -98,7 +93,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTestNotification,
   onClearNotifications,
   onSelectNotificationBlock,
-  onOpenAccountSync,
 }) => {
   const initialDate = parseISODate(weekStart);
   const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>({
@@ -459,47 +453,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               );
             })}
           </div>
-        </section>
-
-        {/* Cloud Account Sync */}
-        <section className="p-5">
-          <div className="flex items-center justify-between mb-2.5">
-            <h2 className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-              Sincronización
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              onOpenAccountSync();
-              onCloseMobile();
-            }}
-            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded border text-left transition-colors duration-100 ${
-              currentUser
-                ? 'border-light-primary/45 dark:border-dark-primary/45 bg-light-primary/8 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface hover:bg-light-primary/14 dark:hover:bg-dark-primary/16'
-                : 'border-light-outline-variant/80 dark:border-dark-outline-variant/80 bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
-            }`}
-          >
-            {currentUser?.photoURL ? (
-              <img
-                src={currentUser.photoURL}
-                alt={currentUser.displayName || 'Cuenta'}
-                referrerPolicy="no-referrer"
-                className="w-6 h-6 rounded-full object-cover shrink-0"
-              />
-            ) : (
-              <Cloud className="w-4 h-4 shrink-0 text-light-primary dark:text-dark-primary" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="font-label text-label-md truncate">
-                {currentUser ? currentUser.displayName || 'Cuenta conectada' : 'Conectar cuenta'}
-              </div>
-              <div className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                {currentUser ? currentUser.email : 'Sincroniza en varios dispositivos'}
-              </div>
-            </div>
-          </button>
         </section>
       </div>
 
