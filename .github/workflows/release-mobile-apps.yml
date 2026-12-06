@@ -284,7 +284,15 @@ jobs:
           rm -rf public/assets/aistudio
           npm install --legacy-peer-deps --prefer-offline
           npm run build
-          npx electron-builder --mac --config.directories.output=release-mac --publish never
+          npx electron-builder --mac --config.directories.output=release-mac --publish never || {
+            echo "::warning::Reintentando empaquetado Mac (zip + hdiutil dmg)..."
+            rm -rf release-mac
+            npx electron-builder --mac zip --config.directories.output=release-mac --publish never
+            mkdir -p release-mac/dmg-stage
+            cp -R release-mac/mac-universal/CronoBlock.app release-mac/dmg-stage/
+            ln -s /Applications release-mac/dmg-stage/Applications
+            hdiutil create -volname "CronoBlock" -srcfolder release-mac/dmg-stage -ov -format UDZO release-mac/CronoBlock-Mac.dmg
+          }
           mkdir -p mac-artifacts
           cp -f release-mac/*.dmg mac-artifacts/ 2>/dev/null || true
           cp -f release-mac/*.zip mac-artifacts/ 2>/dev/null || true
