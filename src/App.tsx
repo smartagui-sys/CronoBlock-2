@@ -7,6 +7,7 @@ import {
   BlockTemplate,
   CategoryId,
   PriorityLevel,
+  ReminderLeadMinutes,
   RepeatPattern,
   SubtaskItem,
   TimeBlock,
@@ -24,10 +25,13 @@ import {
 } from './utils/timeUtils';
 import {
   BrowserPermissionState,
+  NotificationSoundStyle,
   getBlockStartTimestamp,
   getBrowserNotificationPermission,
   getEffectiveNotificationPermission,
+  initAudioUnlock,
   playReminderChime,
+  registerNotificationClickHandlers,
   requestBrowserNotificationPermission,
   sendMobileOrDesktopNotification,
   syncNativeBlockReminders,
@@ -37,6 +41,7 @@ import { Sidebar } from './components/Sidebar';
 import { WeekGrid } from './components/WeekGrid';
 import { AgendaView } from './components/AgendaView';
 import { SummaryView } from './components/SummaryView';
+import { SettingsView } from './components/SettingsView';
 import { BlockModal } from './components/BlockModal';
 import { BlockInfoModal } from './components/BlockInfoModal';
 import { LocalPhotosModal } from './components/LocalPhotosModal';
@@ -165,6 +170,55 @@ export default function App() {
     return true;
   });
 
+  const [defaultReminderMinutes, setDefaultReminderMinutes] = useState<ReminderLeadMinutes>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_NOTIF_PREFS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if ([-1, 0, 5, 10, 15, 30].includes(parsed.defaultReminderMinutes)) {
+          return parsed.defaultReminderMinutes as ReminderLeadMinutes;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return 10;
+  });
+
+  const [soundStyle, setSoundStyle] = useState<NotificationSoundStyle>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_NOTIF_PREFS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (
+          parsed.soundStyle === 'chime' ||
+          parsed.soundStyle === 'bell' ||
+          parsed.soundStyle === 'pulse'
+        ) {
+          return parsed.soundStyle;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return 'chime';
+  });
+
+  const [soundVolume, setSoundVolume] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_NOTIF_PREFS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.soundVolume === 'number' && !Number.isNaN(parsed.soundVolume)) {
+          return Math.max(0.25, Math.min(1, parsed.soundVolume));
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return 0.85;
+  });
+
   const [browserPermission, setBrowserPermission] = useState<BrowserPermissionState>(() =>
     getBrowserNotificationPermission()
   );
@@ -244,8 +298,12 @@ export default function App() {
     } catch {
       // ignore
     }
-    void syncNativeBlockReminders(blocks, notificationsEnabled);
-  }, [blocks, notificationsEnabled]);
+    void syncNativeBlockReminders(blocks, notificationsEnabled, soundEnabled);
+  }, [blocks, notificationsEnabled, soundEnabled]);
+
+  useEffect(() => {
+    return initAudioUnlock();
+  }, []);
 
   useEffect(() => {
     void getEffectiveNotificationPermission().then((perm) => {
@@ -257,12 +315,18 @@ export default function App() {
     try {
       localStorage.setItem(
         STORAGE_NOTIF_PREFS_KEY,
-        JSON.stringify({ enabled: notificationsEnabled, sound: soundEnabled })
+        JSON.stringify({
+          enabled: notificationsEnabled,
+          sound: soundEnabled,
+          soundStyle,
+          soundVolume,
+          defaultReminderMinutes,
+        })
       );
     } catch {
       // ignore
     }
-  }, [notificationsEnabled, soundEnabled]);
+  }, [notificationsEnabled, soundEnabled, soundStyle, soundVolume, defaultReminderMinutes]);
 
   useEffect(() => {
     try {
@@ -281,6 +345,19 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const handleSelectNotificationBlock = useCallback((blockId: string) => {
+    const found = blocksRef.current.find((b) => b.id === blockId);
+    if (found) {
+      setActiveView('week');
+      setWeekStart(found.weekStart);
+      setSelectedBlockId(found.id);
+    }
+  }, []);
+
+  useEffect(() => {
+    return registerNotificationClickHandlers(handleSelectNotificationBlock);
+  }, [handleSelectNotificationBlock]);
+
   const fireNotificationForBlock = useCallback(
     (block: TimeBlock, message: string, isTest = false) => {
       const entry: AppNotification = {
@@ -298,19 +375,24 @@ export default function App() {
       setActiveReminder({ notification: entry, block, isTest });
 
       if (soundEnabled) {
-        playReminderChime();
+        void playReminderChime(soundStyle, soundVolume);
       }
 
       void sendMobileOrDesktopNotification(
         `CronoBlock · ${block.title}`,
         `${message} (${block.startTime} – ${block.endTime})`,
-        isTest ? `test-${block.id}` : block.id
+        {
+          tag: isTest ? `test-${block.id}` : block.id,
+          blockId: block.id,
+          silent: !soundEnabled,
+          onOpen: () => handleSelectNotificationBlock(block.id),
+        }
       );
     },
-    [soundEnabled]
+    [soundEnabled, soundStyle, soundVolume, handleSelectNotificationBlock]
   );
 
-  // Live reminder scheduler checking every 15 seconds
+  // Live reminder scheduler checking every 10 seconds + focus/visibility resume
   useEffect(() => {
     if (!notificationsEnabled) return;
 
@@ -353,14 +435,25 @@ export default function App() {
           const message =
             leadMins === 0 ? 'Comienza ahora' : `Comienza en ${leadMins} min`;
           fireNotificationForBlock(block, message);
-          break;
         }
       }
     };
 
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        checkUpcomingBlocks();
+      }
+    };
+
     checkUpcomingBlocks();
-    const interval = window.setInterval(checkUpcomingBlocks, 15000);
-    return () => window.clearInterval(interval);
+    const interval = window.setInterval(checkUpcomingBlocks, 10000);
+    window.addEventListener('focus', checkUpcomingBlocks);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', checkUpcomingBlocks);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [blocks, notificationsEnabled, fireNotificationForBlock]);
 
   const weekDays = useMemo(() => getWeekDays(weekStart), [weekStart]);
@@ -420,13 +513,13 @@ export default function App() {
           priority: template ? template.priority : 'medium',
           note: template ? template.note : '',
           completed: false,
-          reminderMinutes: 10,
+          reminderMinutes: defaultReminderMinutes,
           visualStyle: 'tinted',
           icon: 'none',
         },
       });
     },
-    [weekStart]
+    [weekStart, defaultReminderMinutes]
   );
 
   const selectedBlock = useMemo(
@@ -667,6 +760,7 @@ export default function App() {
       priority: template.priority,
       note: template.note,
       completed: false,
+      reminderMinutes: defaultReminderMinutes,
     };
     setBlocks((prev) => [...prev, newBlock]);
     setToast({ message: `Plantilla añadida: ${template.title}` });
@@ -733,12 +827,62 @@ export default function App() {
     setToast({ message: `Pospuesto 5 min: ${block.title}` });
   };
 
-  const handleSelectNotificationBlock = (blockId: string) => {
-    const found = blocks.find((b) => b.id === blockId);
-    if (found) {
-      setWeekStart(found.weekStart);
-      openBlockInfo(found);
+  const handleRequestPermission = async () => {
+    const perm = await requestBrowserNotificationPermission();
+    setBrowserPermission(perm);
+    setToast({
+      message:
+        perm === 'granted'
+          ? 'Permiso de notificaciones concedido'
+          : 'Permiso no concedido; los avisos seguirán apareciendo dentro de la app',
+    });
+  };
+
+  const handleToggleSound = () => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      if (next) {
+        void playReminderChime(soundStyle, soundVolume);
+      }
+      return next;
+    });
+  };
+
+  const handleChangeSoundStyle = (style: NotificationSoundStyle) => {
+    setSoundStyle(style);
+    if (soundEnabled) {
+      void playReminderChime(style, soundVolume);
     }
+  };
+
+  const handleChangeSoundVolume = (volume: number) => {
+    const clamped = Math.max(0.25, Math.min(1, volume));
+    setSoundVolume(clamped);
+  };
+
+  const handleUpdateModeColors = (mode: ThemeMode, patch: Partial<ModeThemeColors>) => {
+    const nextPrefs: CustomThemePreferences = {
+      ...themePrefs,
+      [mode]: {
+        background:
+          patch.background !== undefined
+            ? normalizeHexColor(patch.background)
+            : themePrefs[mode].background,
+        accent:
+          patch.accent !== undefined
+            ? normalizeHexColor(patch.accent)
+            : themePrefs[mode].accent,
+      },
+    };
+    setThemeMode(mode);
+    setThemePrefs(nextPrefs);
+  };
+
+  const handleResetModeColors = (mode: ThemeMode) => {
+    setThemePrefs({
+      ...themePrefs,
+      [mode]: { background: '', accent: '' },
+    });
   };
 
   return (
@@ -756,13 +900,8 @@ export default function App() {
           weekBlocks={weekBlocks}
           visibleCategories={visibleCategories}
           isDark={isDark}
-          themeMode={themeMode}
-          themePrefs={themePrefs}
+          activeView={activeView}
           isMobileOpen={isMobileSidebarOpen}
-          notificationsEnabled={notificationsEnabled}
-          soundEnabled={soundEnabled}
-          browserPermission={browserPermission}
-          notificationHistory={notificationHistory}
           onCloseMobile={() => setIsMobileSidebarOpen(false)}
           onSelectWeekStart={setWeekStart}
           onToggleCategory={handleToggleCategory}
@@ -771,40 +910,12 @@ export default function App() {
           onSetThemeMode={(mode: ThemeMode) => {
             setThemeMode(mode);
           }}
-          onUpdateModeColors={(mode: ThemeMode, patch: Partial<ModeThemeColors>) => {
-            const nextPrefs: CustomThemePreferences = {
-              ...themePrefs,
-              [mode]: {
-                background:
-                  patch.background !== undefined
-                    ? normalizeHexColor(patch.background)
-                    : themePrefs[mode].background,
-                accent:
-                  patch.accent !== undefined
-                    ? normalizeHexColor(patch.accent)
-                    : themePrefs[mode].accent,
-              },
-            };
-            setThemeMode(mode);
-            setThemePrefs(nextPrefs);
-          }}
-          onResetModeColors={(mode: ThemeMode) => {
-            const nextPrefs: CustomThemePreferences = {
-              ...themePrefs,
-              [mode]: { background: '', accent: '' },
-            };
-            setThemePrefs(nextPrefs);
-          }}
-          onResetSampleData={handleResetSampleData}
-          onToggleNotifications={handleToggleNotifications}
-          onToggleSound={() => setSoundEnabled((prev) => !prev)}
-          onTestNotification={handleTestNotification}
-          onClearNotifications={() => setNotificationHistory([])}
-          onSelectNotificationBlock={handleSelectNotificationBlock}
+          onOpenSettings={() => setActiveView('settings')}
         />
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0">
           {/* Workspace Sub-Toolbar */}
+          {activeView !== 'settings' && (
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-2.5 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface">
             {/* Week Navigation & Active Range */}
             <div className="flex items-center gap-3">
@@ -902,6 +1013,7 @@ export default function App() {
               </div>
             )}
           </div>
+          )}
 
           {/* Active View Viewport */}
           {activeView === 'week' && (
@@ -933,6 +1045,33 @@ export default function App() {
               weekRangeLabel={weekRangeLabel}
               weekDays={weekDays}
               weekBlocks={weekBlocks}
+            />
+          )}
+
+          {activeView === 'settings' && (
+            <SettingsView
+              themeMode={themeMode}
+              themePrefs={themePrefs}
+              notificationsEnabled={notificationsEnabled}
+              soundEnabled={soundEnabled}
+              soundStyle={soundStyle}
+              soundVolume={soundVolume}
+              defaultReminderMinutes={defaultReminderMinutes}
+              browserPermission={browserPermission}
+              notificationHistory={notificationHistory}
+              onSetThemeMode={setThemeMode}
+              onUpdateModeColors={handleUpdateModeColors}
+              onResetModeColors={handleResetModeColors}
+              onToggleNotifications={handleToggleNotifications}
+              onToggleSound={handleToggleSound}
+              onChangeSoundStyle={handleChangeSoundStyle}
+              onChangeSoundVolume={handleChangeSoundVolume}
+              onChangeDefaultReminder={setDefaultReminderMinutes}
+              onRequestPermission={handleRequestPermission}
+              onTestNotification={handleTestNotification}
+              onClearNotifications={() => setNotificationHistory([])}
+              onSelectNotificationBlock={handleSelectNotificationBlock}
+              onResetSampleData={handleResetSampleData}
             />
           )}
         </main>

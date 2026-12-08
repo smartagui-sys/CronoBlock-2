@@ -2,7 +2,7 @@ export type CategoryId = 'training' | 'study' | 'projects' | 'leisure';
 
 export type PriorityLevel = 'high' | 'medium' | 'low';
 
-export type ViewMode = 'week' | 'agenda' | 'summary';
+export type ViewMode = 'week' | 'agenda' | 'summary' | 'settings';
 
 export type ReminderLeadMinutes = -1 | 0 | 5 | 10 | 15 | 30;
 

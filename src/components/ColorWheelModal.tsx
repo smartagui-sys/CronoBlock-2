@@ -19,14 +19,18 @@ import {
   rgbToHexString,
 } from '../utils/themeUtils';
 
-interface ColorWheelModalProps {
-  isOpen: boolean;
+export interface ColorWheelPanelProps {
   themeMode: ThemeMode;
   themePrefs: CustomThemePreferences;
-  onClose: () => void;
   onSetThemeMode: (mode: ThemeMode) => void;
   onUpdateModeColors: (mode: ThemeMode, patch: Partial<ModeThemeColors>) => void;
   onResetModeColors: (mode: ThemeMode) => void;
+  isActive?: boolean;
+}
+
+interface ColorWheelModalProps extends ColorWheelPanelProps {
+  isOpen: boolean;
+  onClose: () => void;
 }
 
 type ColorTarget = 'background' | 'accent';
@@ -53,14 +57,13 @@ function loadSavedSwatches(): (string | null)[] {
   return EMPTY_SWATCHES;
 }
 
-export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
-  isOpen,
+export const ColorWheelPanel: React.FC<ColorWheelPanelProps> = ({
   themeMode,
   themePrefs,
-  onClose,
   onSetThemeMode,
   onUpdateModeColors,
   onResetModeColors,
+  isActive = true,
 }) => {
   const [target, setTarget] = useState<ColorTarget>('background');
   const [savedSwatches, setSavedSwatches] = useState<(string | null)[]>(() => loadSavedSwatches());
@@ -85,14 +88,14 @@ export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
 
   // Sync HSV & hex input when switching target/mode/reset externally (when not dragging)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isActive) return;
     setHexDraft(activeHex.slice(1));
     setHsv((prev) => {
       const currentFromHsv = hsvToHex(prev.h, prev.s, prev.v);
       if (currentFromHsv === activeHex) return prev;
       return hexToHsv(activeHex);
     });
-  }, [activeHex, isOpen]);
+  }, [activeHex, isActive]);
 
   useEffect(() => {
     try {
@@ -101,15 +104,6 @@ export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
       // ignore
     }
   }, [savedSwatches]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
 
   const applyHsvColor = useCallback(
     (nextHsv: HsvColor) => {
@@ -134,7 +128,7 @@ export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
 
   // Render crisp HSV circular color wheel onto canvas
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isActive) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -181,7 +175,7 @@ export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
     }
 
     ctx.putImageData(imageData, 0, 0);
-  }, [isOpen, hsv.v]);
+  }, [isActive, hsv.v]);
 
   const pickFromPointer = useCallback(
     (clientX: number, clientY: number) => {
@@ -201,8 +195,6 @@ export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
     },
     [applyHsvColor, hsv.v]
   );
-
-  if (!isOpen) return null;
 
   // Handle indicator coordinates on wheel
   const angleRad = (hsv.h * Math.PI) / 180;
@@ -244,36 +236,8 @@ export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
     activeModeColors.background || activeModeColors.accent
   );
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="color-wheel-modal-title"
-        className="w-full max-w-[400px] rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden shadow-2xl"
-      >
-        {/* Header */}
-        <header className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant">
-          <h2 id="color-wheel-modal-title" className="font-headline text-headline-sm">
-            Personalizar colores
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar selector de colores"
-            className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </header>
-
-        {/* Body */}
-        <div className="p-5 flex flex-col gap-4 max-h-[82vh] overflow-y-auto">
+  return (
+    <div className="flex flex-col gap-4">
           {/* Mode + Target Selectors */}
           <div className="grid grid-cols-2 gap-2">
             {/* Light / Dark switcher */}
@@ -593,20 +557,88 @@ export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
               </span>
             </div>
           </div>
+
+          {/* Reset active mode colors */}
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+            <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              Modo {themeMode === 'dark' ? 'oscuro' : 'claro'}
+            </span>
+            <button
+              type="button"
+              onClick={() => onResetModeColors(themeMode)}
+              disabled={!activeModeHasCustom}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-45 font-label text-label-md transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Restablecer colores</span>
+            </button>
+          </div>
+    </div>
+  );
+};
+
+export const ColorWheelModal: React.FC<ColorWheelModalProps> = ({
+  isOpen,
+  themeMode,
+  themePrefs,
+  onClose,
+  onSetThemeMode,
+  onUpdateModeColors,
+  onResetModeColors,
+}) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="color-wheel-modal-title"
+        className="w-full max-w-[400px] rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden shadow-2xl"
+      >
+        {/* Header */}
+        <header className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant">
+          <h2 id="color-wheel-modal-title" className="font-headline text-headline-sm">
+            Personalizar colores
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar selector de colores"
+            className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </header>
+
+        {/* Body */}
+        <div className="p-5 max-h-[82vh] overflow-y-auto">
+          <ColorWheelPanel
+            themeMode={themeMode}
+            themePrefs={themePrefs}
+            onSetThemeMode={onSetThemeMode}
+            onUpdateModeColors={onUpdateModeColors}
+            onResetModeColors={onResetModeColors}
+            isActive={isOpen}
+          />
         </div>
 
         {/* Footer */}
-        <footer className="flex items-center justify-between gap-2 px-5 py-3 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
-          <button
-            type="button"
-            onClick={() => onResetModeColors(themeMode)}
-            disabled={!activeModeHasCustom}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-45 font-label text-label-md transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Predeterminado</span>
-          </button>
-
+        <footer className="flex items-center justify-end gap-2 px-5 py-3 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
           <button
             type="button"
             onClick={onClose}

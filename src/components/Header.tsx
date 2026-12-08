@@ -13,6 +13,7 @@ const NAV_ITEMS: { id: ViewMode; label: string }[] = [
   { id: 'week', label: 'Semana' },
   { id: 'agenda', label: 'Agenda' },
   { id: 'summary', label: 'Resumen' },
+  { id: 'settings', label: 'Configuraciones' },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -23,7 +24,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
 
   return (
-    <header className="h-14 shrink-0 flex items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
+    <header className="h-14 shrink-0 flex items-center justify-between gap-3 sm:gap-8 px-4 sm:px-6 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
       {/* Zone 1: Brand wordmark + mobile sidebar trigger */}
       <div className="flex items-center gap-3 shrink-0">
         <button
@@ -47,7 +48,10 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Zone 2: Clean single-line text navigation links */}
-      <nav aria-label="Vistas principales" className="flex items-center gap-4 sm:gap-6">
+      <nav
+        aria-label="Vistas principales"
+        className="flex items-center gap-3 sm:gap-6 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
         {NAV_ITEMS.map((item) => {
           const isActive = activeView === item.id;
           return (
@@ -56,7 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => onChangeView(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative py-1.5 font-label text-label-lg whitespace-nowrap shrink-0 transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded ${
+              className={`relative py-1.5 font-label text-label-md sm:text-label-lg whitespace-nowrap shrink-0 transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:focus-visible:ring-dark-primary rounded ${
                 isActive
                   ? 'text-light-on-surface dark:text-dark-on-surface font-semibold'
                   : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface'

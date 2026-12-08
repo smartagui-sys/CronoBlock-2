@@ -1,21 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Bell,
-  BellOff,
   ChevronLeft,
   ChevronRight,
   Moon,
-  Palette,
-  RotateCcw,
+  Settings,
   Sun,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
-import { AppNotification, BlockTemplate, CategoryId, TimeBlock } from '../types/schedule';
+import { BlockTemplate, CategoryId, TimeBlock, ViewMode } from '../types/schedule';
 import {
   CATEGORY_LIST,
-  CATEGORIES,
   TODAY_ISO,
   formatHoursNumeric,
   formatISODate,
@@ -24,45 +18,23 @@ import {
   parseISODate,
   timeToMinutes,
 } from '../utils/timeUtils';
-import {
-  CustomThemePreferences,
-  DEFAULT_DARK_ACCENT,
-  DEFAULT_DARK_BG,
-  DEFAULT_LIGHT_ACCENT,
-  DEFAULT_LIGHT_BG,
-  ModeThemeColors,
-  ThemeMode,
-} from '../utils/themeUtils';
-import { BrowserPermissionState } from '../utils/notificationUtils';
+import { ThemeMode } from '../utils/themeUtils';
 import { QUICK_TEMPLATES } from '../data/initialBlocks';
-import { ColorWheelModal } from './ColorWheelModal';
 
 interface SidebarProps {
   weekStart: string;
   weekBlocks: TimeBlock[];
   visibleCategories: Record<CategoryId, boolean>;
   isDark: boolean;
-  themeMode: ThemeMode;
-  themePrefs: CustomThemePreferences;
+  activeView: ViewMode;
   isMobileOpen: boolean;
-  notificationsEnabled: boolean;
-  soundEnabled: boolean;
-  browserPermission: BrowserPermissionState;
-  notificationHistory: AppNotification[];
   onCloseMobile: () => void;
   onSelectWeekStart: (weekStart: string) => void;
   onToggleCategory: (category: CategoryId) => void;
   onShowAllCategories: () => void;
   onUseTemplate: (template: BlockTemplate) => void;
   onSetThemeMode: (mode: ThemeMode) => void;
-  onUpdateModeColors: (mode: ThemeMode, patch: Partial<ModeThemeColors>) => void;
-  onResetModeColors: (mode: ThemeMode) => void;
-  onResetSampleData: () => void;
-  onToggleNotifications: () => void;
-  onToggleSound: () => void;
-  onTestNotification: () => void;
-  onClearNotifications: () => void;
-  onSelectNotificationBlock: (blockId: string) => void;
+  onOpenSettings: () => void;
 }
 
 const MINI_WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -72,46 +44,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
   weekBlocks,
   visibleCategories,
   isDark,
-  themeMode,
-  themePrefs,
+  activeView,
   isMobileOpen,
-  notificationsEnabled,
-  soundEnabled,
-  browserPermission,
-  notificationHistory,
   onCloseMobile,
   onSelectWeekStart,
   onToggleCategory,
   onShowAllCategories,
   onUseTemplate,
   onSetThemeMode,
-  onUpdateModeColors,
-  onResetModeColors,
-  onResetSampleData,
-  onToggleNotifications,
-  onToggleSound,
-  onTestNotification,
-  onClearNotifications,
-  onSelectNotificationBlock,
+  onOpenSettings,
 }) => {
   const initialDate = parseISODate(weekStart);
   const [calendarMonth, setCalendarMonth] = useState<{ year: number; month: number }>({
     year: initialDate.getFullYear(),
     month: initialDate.getMonth(),
   });
-  const [isThemeCustomizerOpen, setIsThemeCustomizerOpen] = useState(false);
-
-  const activeModeColors = themePrefs[themeMode];
-  const defaultBgForMode = themeMode === 'dark' ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG;
-  const defaultAccentForMode = themeMode === 'dark' ? DEFAULT_DARK_ACCENT : DEFAULT_LIGHT_ACCENT;
-  const effectiveBgHex = activeModeColors.background || defaultBgForMode;
-  const effectiveAccentHex = activeModeColors.accent || defaultAccentForMode;
-  const hasAnyCustomColor = Boolean(
-    themePrefs.light.background ||
-      themePrefs.light.accent ||
-      themePrefs.dark.background ||
-      themePrefs.dark.accent
-  );
 
   // Compute category minutes for the current week
   const categoryMinutes = useMemo(() => {
@@ -284,128 +231,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </section>
 
-        {/* Notifications & Reminders */}
-        <section className="p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface">
-              Notificaciones
-            </h2>
-            <button
-              type="button"
-              onClick={onTestNotification}
-              className="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline whitespace-nowrap"
-            >
-              Probar aviso
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={onToggleNotifications}
-              aria-pressed={notificationsEnabled}
-              className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded border text-left transition-colors duration-100 ${
-                notificationsEnabled
-                  ? 'border-light-primary/45 dark:border-dark-primary/45 bg-light-primary/8 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface'
-                  : 'border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant'
-              }`}
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                {notificationsEnabled ? (
-                  <Bell className="w-3.5 h-3.5 shrink-0 text-light-primary dark:text-dark-primary" />
-                ) : (
-                  <BellOff className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="font-label text-label-md truncate">
-                  {notificationsEnabled ? 'Recordatorios activos' : 'Activar recordatorios'}
-                </span>
-              </span>
-              <span className="font-mono text-[11px] shrink-0">
-                {notificationsEnabled ? 'ON' : 'OFF'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleSound}
-              aria-pressed={soundEnabled}
-              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-left text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100"
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                {soundEnabled ? (
-                  <Volume2 className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5 shrink-0" />
-                )}
-                <span className="font-body text-body-sm truncate">Sonido de aviso</span>
-              </span>
-              <span className="font-mono text-[11px] shrink-0">
-                {soundEnabled ? 'ON' : 'OFF'}
-              </span>
-            </button>
-
-            <p className="font-body text-[11px] text-light-outline dark:text-dark-outline leading-snug pt-0.5">
-              {!notificationsEnabled
-                ? 'Activa los recordatorios para recibir avisos antes de cada bloque.'
-                : browserPermission === 'granted'
-                ? 'Avisos activos en tu dispositivo y dentro de CronoBlock.'
-                : browserPermission === 'denied'
-                ? 'Permiso del navegador bloqueado; recibirás avisos dentro de la app.'
-                : browserPermission === 'unsupported'
-                ? 'Las notificaciones del sistema no están disponibles en este navegador; verás avisos dentro de CronoBlock.'
-                : 'Avisos activos en la app. Pulsa para permitir también en tu teléfono o PC.'}
-            </p>
-          </div>
-
-          {notificationHistory.length > 0 && (
-            <div className="mt-3 pt-3 border-t border-light-outline-variant/50 dark:border-dark-outline-variant/50 flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Avisos recientes
-                </span>
-                <button
-                  type="button"
-                  onClick={onClearNotifications}
-                  className="font-body text-[11px] text-light-outline dark:text-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface"
-                >
-                  Limpiar
-                </button>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                {notificationHistory.slice(0, 3).map((item) => {
-                  const cat = CATEGORIES[item.category];
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        onSelectNotificationBlock(item.blockId);
-                        onCloseMobile();
-                      }}
-                      className="flex flex-col gap-0.5 px-2.5 py-1.5 rounded bg-light-surface-container-lowest dark:bg-dark-surface-container border border-light-outline-variant/50 dark:border-dark-outline-variant/50 text-left hover:border-light-outline dark:hover:border-dark-outline transition-colors duration-100"
-                    >
-                      <div className="flex items-center justify-between gap-2 w-full">
-                        <span className="flex items-center gap-1.5 min-w-0">
-                          <span className={`w-2 h-2 rounded-full shrink-0 ${cat.dotClass}`} />
-                          <span className="font-label text-[11px] text-light-on-surface dark:text-dark-on-surface truncate">
-                            {item.title}
-                          </span>
-                        </span>
-                        <span className="font-mono text-[10px] tabular-nums text-light-outline dark:text-dark-outline shrink-0">
-                          {item.timeRange}
-                        </span>
-                      </div>
-                      <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                        {item.message}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-
         {/* Quick Templates (Click or Drag onto Grid) */}
         <section className="p-5">
           <div className="flex items-center justify-between mb-3">
@@ -458,47 +283,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Bottom Utilities */}
       <div className="px-3 py-2.5 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-1.5">
-        <div className="flex items-center gap-1 min-w-0">
-          <button
-            type="button"
-            onClick={() => onSetThemeMode(isDark ? 'light' : 'dark')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 font-label text-label-md whitespace-nowrap"
-          >
-            {isDark ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
-            <span>{isDark ? 'Modo claro' : 'Modo oscuro'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsThemeCustomizerOpen(true)}
-            aria-expanded={isThemeCustomizerOpen}
-            title="Personalizar colores de modo claro y oscuro"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded transition-colors duration-100 font-label text-label-md whitespace-nowrap ${
-              isThemeCustomizerOpen || hasAnyCustomColor
-                ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface'
-                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
-            }`}
-          >
-            <Palette className="w-3.5 h-3.5 shrink-0" />
-            <span>Colores</span>
-            <span
-              aria-hidden="true"
-              className="w-2.5 h-2.5 rounded-xs border border-light-outline-variant dark:border-dark-outline-variant shrink-0"
-              style={{
-                background: `linear-gradient(135deg, ${effectiveBgHex} 50%, ${effectiveAccentHex} 50%)`,
-              }}
-            />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => onSetThemeMode(isDark ? 'light' : 'dark')}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 font-label text-label-md whitespace-nowrap"
+        >
+          {isDark ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
+          <span>{isDark ? 'Modo claro' : 'Modo oscuro'}</span>
+        </button>
 
         <button
           type="button"
-          onClick={onResetSampleData}
-          title="Restablecer bloques de ejemplo"
-          aria-label="Restablecer bloques de ejemplo"
-          className="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 shrink-0"
+          onClick={() => {
+            onOpenSettings();
+            onCloseMobile();
+          }}
+          aria-current={activeView === 'settings' ? 'page' : undefined}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded transition-colors duration-100 font-label text-label-md whitespace-nowrap ${
+            activeView === 'settings'
+              ? 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-semibold'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface'
+          }`}
         >
-          <RotateCcw className="w-3.5 h-3.5" />
+          <Settings className="w-3.5 h-3.5 shrink-0" />
+          <span>Configuraciones</span>
         </button>
       </div>
     </div>
@@ -524,17 +332,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </aside>
         </div>
       )}
-
-      {/* Interactive Color Wheel Customizer Modal */}
-      <ColorWheelModal
-        isOpen={isThemeCustomizerOpen}
-        themeMode={themeMode}
-        themePrefs={themePrefs}
-        onClose={() => setIsThemeCustomizerOpen(false)}
-        onSetThemeMode={onSetThemeMode}
-        onUpdateModeColors={onUpdateModeColors}
-        onResetModeColors={onResetModeColors}
-      />
     </>
   );
 };

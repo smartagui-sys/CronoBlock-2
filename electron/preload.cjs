@@ -9,6 +9,16 @@ contextBridge.exposeInMainWorld('cronoblockDesktop', {
     if (!payload || typeof payload !== 'object') return;
     ipcRenderer.send('cronoblock:set-window-theme', payload);
   },
+  showNotification: (payload) =>
+    ipcRenderer.invoke('cronoblock:show-notification', payload || {}),
+  onNotificationClicked: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('cronoblock:notification-clicked', handler);
+    return () => {
+      ipcRenderer.removeListener('cronoblock:notification-clicked', handler);
+    };
+  },
   getAppInfo: () => ipcRenderer.invoke('cronoblock:get-app-info'),
   checkForUpdate: (options) => ipcRenderer.invoke('cronoblock:check-update', options || {}),
   installOtaUpdate: (payload) =>

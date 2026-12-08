@@ -5,6 +5,7 @@ const {
   Menu,
   nativeTheme,
   net,
+  Notification,
   protocol,
   session,
   shell,
@@ -14,8 +15,8 @@ const fs = require('fs');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 
-const BUNDLED_VERSION = '1.3.15';
-const BUNDLED_VERSION_CODE = 18;
+const BUNDLED_VERSION = '1.3.17';
+const BUNDLED_VERSION_CODE = 20;
 const BUNDLED_DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.join(__dirname, 'icon.ico');
 const MAC_ICON_PATH = path.join(__dirname, 'icon.png');
@@ -221,7 +222,14 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: false,
     },
+  });
+
+  mainWindow.on('focus', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.flashFrame(false);
+    }
   });
 
   if (process.platform === 'darwin') {
@@ -367,6 +375,59 @@ app.whenReady().then(() => {
       versionCode: info.versionCode,
       isOta: info.isOta,
     };
+  });
+
+  ipcMain.handle('cronoblock:show-notification', (_event, payload = {}) => {
+    const title =
+      typeof payload.title === 'string' && payload.title.trim()
+        ? payload.title.trim()
+        : 'CronoBlock';
+    const body = typeof payload.body === 'string' ? payload.body : '';
+    const blockId = typeof payload.blockId === 'string' ? payload.blockId : '';
+    const silent = Boolean(payload.silent);
+
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isFocused()) {
+      if (process.platform === 'win32' || process.platform === 'linux') {
+        mainWindow.flashFrame(true);
+      } else if (process.platform === 'darwin' && app.dock) {
+        try {
+          app.dock.bounce('informational');
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    if (!Notification.isSupported()) {
+      return { ok: false, supported: false };
+    }
+
+    try {
+      const notif = new Notification({
+        title,
+        body,
+        icon: process.platform === 'darwin' ? MAC_ICON_PATH : ICON_PATH,
+        silent,
+        timeoutType: 'default',
+      });
+
+      notif.on('click', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+          mainWindow.flashFrame(false);
+          if (blockId) {
+            mainWindow.webContents.send('cronoblock:notification-clicked', { blockId });
+          }
+        }
+      });
+
+      notif.show();
+      return { ok: true, supported: true };
+    } catch {
+      return { ok: false, supported: true };
+    }
   });
 
   ipcMain.handle('cronoblock:check-update', async (_event, options = {}) => {

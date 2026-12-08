@@ -7,7 +7,7 @@
 	},
 	"plugins": {
 		"LocalNotifications": {
-			"smallIcon": "ic_stat_icon_config_sample",
+			"smallIcon": "ic_stat_cronoblock",
 			"iconColor": "#4D8EFF",
 			"sound": "beep.wav",
 			"presentationOptions": [
