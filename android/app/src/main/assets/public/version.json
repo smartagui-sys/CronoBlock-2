@@ -1,7 +1,7 @@
 {
-  "version": "1.3.19",
-  "versionCode": 22,
+  "version": "1.3.20",
+  "versionCode": 23,
   "releasedAt": "2026-12-08",
   "bundleAsset": "CronoBlock-WebBundle.zip",
-  "notes": "Modo translúcido con efecto de cristal esmerilado y tres niveles de intensidad (Suave, Equilibrado y Cristal) en Personalización."
+  "notes": "Modo translúcido real estilo cristal/Zen con acrílico nativo en Windows 11, vibración en Mac y fondo aurora translúcido en navegador y móvil."
 }

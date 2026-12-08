@@ -1,8 +1,16 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+let supportsWindowTranslucency = false;
+try {
+  supportsWindowTranslucency = Boolean(ipcRenderer.sendSync('cronoblock:supports-translucency'));
+} catch {
+  supportsWindowTranslucency = false;
+}
+
 contextBridge.exposeInMainWorld('cronoblockDesktop', {
   isDesktop: true,
   platform: process.platform,
+  supportsWindowTranslucency,
   version: '1.3.0',
   versionCode: 3,
   setWindowTheme: (payload) => {

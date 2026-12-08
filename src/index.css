@@ -166,10 +166,21 @@
   }
 }
 
+html.translucent,
+html.translucent body {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 html.translucent .cronoblock-shell {
   background-color: var(--cronoblock-shell-base);
   background-image: var(--cronoblock-ambient-bg);
   background-attachment: fixed;
+}
+
+html.translucent.desktop-glass .cronoblock-shell {
+  background-color: transparent !important;
+  background-image: none !important;
 }
 
 html.translucent header,
@@ -177,14 +188,14 @@ html.translucent aside,
 html.translucent [role="dialog"],
 html.translucent [role="alert"],
 html.translucent [class*="surface-container"] {
-  backdrop-filter: blur(var(--cronoblock-blur, 18px)) saturate(145%);
-  -webkit-backdrop-filter: blur(var(--cronoblock-blur, 18px)) saturate(145%);
+  backdrop-filter: blur(var(--cronoblock-blur, 20px)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--cronoblock-blur, 20px)) saturate(150%);
 }
 
 html.translucent.dark [role="dialog"],
 html.translucent.dark [role="alert"] {
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
     0 24px 48px -12px rgba(0, 0, 0, 0.55);
 }
 

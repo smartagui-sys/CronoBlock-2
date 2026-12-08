@@ -12,11 +12,12 @@ const {
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 
-const BUNDLED_VERSION = '1.3.19';
-const BUNDLED_VERSION_CODE = 22;
+const BUNDLED_VERSION = '1.3.20';
+const BUNDLED_VERSION_CODE = 23;
 const BUNDLED_DIST_DIR = path.resolve(__dirname, '..', 'dist');
 const ICON_PATH = path.join(__dirname, 'icon.ico');
 const MAC_ICON_PATH = path.join(__dirname, 'icon.png');
@@ -207,14 +208,112 @@ async function fetchJsonDirect(url, headers = {}) {
   }
 }
 
+function supportsNativeWindowTranslucency() {
+  if (process.platform === 'darwin') return true;
+  if (process.platform === 'win32') {
+    const parts = os
+      .release()
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
+    return parts[0] > 10 || (parts[0] === 10 && parts[2] >= 22000);
+  }
+  return false;
+}
+
+function getWindowThemePath() {
+  return path.join(app.getPath('userData'), 'window-theme.json');
+}
+
+function loadSavedWindowTheme() {
+  try {
+    const file = getWindowThemePath();
+    if (fs.existsSync(file)) {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return {
+        backgroundColor:
+          typeof data.backgroundColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(data.backgroundColor)
+            ? data.backgroundColor
+            : '#10131A',
+        isDark: typeof data.isDark === 'boolean' ? data.isDark : true,
+        translucent: Boolean(data.translucent),
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { backgroundColor: '#10131A', isDark: true, translucent: false };
+}
+
+function saveWindowTheme(state) {
+  try {
+    fs.writeFileSync(getWindowThemePath(), JSON.stringify(state));
+  } catch {
+    // ignore
+  }
+}
+
+function applyNativeWindowAppearance(win, { backgroundColor, isDark, translucent }) {
+  if (!win || win.isDestroyed()) return;
+  if (typeof isDark === 'boolean') {
+    nativeTheme.themeSource = isDark ? 'dark' : 'light';
+  }
+  const canGlass = supportsNativeWindowTranslucency();
+  if (translucent && canGlass) {
+    try {
+      win.setBackgroundColor('#00000000');
+    } catch {
+      // ignore
+    }
+    if (process.platform === 'win32') {
+      try {
+        win.setBackgroundMaterial('acrylic');
+      } catch {
+        // ignore on unsupported builds
+      }
+    } else if (process.platform === 'darwin') {
+      try {
+        win.setVibrancy('under-window');
+      } catch {
+        // ignore
+      }
+    }
+  } else {
+    if (process.platform === 'win32') {
+      try {
+        win.setBackgroundMaterial('none');
+      } catch {
+        // ignore
+      }
+    } else if (process.platform === 'darwin') {
+      try {
+        win.setVibrancy(null);
+      } catch {
+        // ignore
+      }
+    }
+    if (typeof backgroundColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(backgroundColor)) {
+      try {
+        win.setBackgroundColor(backgroundColor);
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
 function createMainWindow() {
-  mainWindow = new BrowserWindow({
+  const savedTheme = loadSavedWindowTheme();
+  const canGlass = supportsNativeWindowTranslucency();
+  const useGlassAtStart = savedTheme.translucent && canGlass;
+  nativeTheme.themeSource = savedTheme.isDark ? 'dark' : 'light';
+
+  const windowOptions = {
     width: 1280,
     height: 820,
     minWidth: 900,
     minHeight: 620,
     title: 'CronoBlock — Planificador Semanal',
-    backgroundColor: '#10131A',
+    backgroundColor: useGlassAtStart ? '#00000000' : savedTheme.backgroundColor,
     icon: process.platform === 'darwin' ? MAC_ICON_PATH : ICON_PATH,
     autoHideMenuBar: process.platform !== 'darwin',
     webPreferences: {
@@ -224,7 +323,16 @@ function createMainWindow() {
       sandbox: true,
       backgroundThrottling: false,
     },
-  });
+  };
+
+  if (useGlassAtStart && process.platform === 'win32') {
+    windowOptions.backgroundMaterial = 'acrylic';
+  } else if (useGlassAtStart && process.platform === 'darwin') {
+    windowOptions.vibrancy = 'under-window';
+    windowOptions.visualEffectState = 'active';
+  }
+
+  mainWindow = new BrowserWindow(windowOptions);
 
   mainWindow.on('focus', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -352,20 +460,21 @@ app.whenReady().then(() => {
     }
   });
 
+  ipcMain.on('cronoblock:supports-translucency', (event) => {
+    event.returnValue = supportsNativeWindowTranslucency();
+  });
+
   ipcMain.on('cronoblock:set-window-theme', (_event, payload) => {
     if (!payload || typeof payload !== 'object') return;
-    const { backgroundColor, isDark } = payload;
-    if (typeof isDark === 'boolean') {
-      nativeTheme.themeSource = isDark ? 'dark' : 'light';
-    }
-    if (
-      mainWindow &&
-      !mainWindow.isDestroyed() &&
-      typeof backgroundColor === 'string' &&
-      /^#[0-9a-fA-F]{6}$/.test(backgroundColor)
-    ) {
-      mainWindow.setBackgroundColor(backgroundColor);
-    }
+    const backgroundColor =
+      typeof payload.backgroundColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(payload.backgroundColor)
+        ? payload.backgroundColor
+        : '#10131A';
+    const isDark = typeof payload.isDark === 'boolean' ? payload.isDark : true;
+    const translucent = Boolean(payload.translucent);
+
+    saveWindowTheme({ backgroundColor, isDark, translucent });
+    applyNativeWindowAppearance(mainWindow, { backgroundColor, isDark, translucent });
   });
 
   ipcMain.handle('cronoblock:get-app-info', () => {

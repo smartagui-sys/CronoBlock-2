@@ -325,16 +325,35 @@ function updateThemeMetaColor(hex: string) {
   }
 }
 
-function syncDesktopWindowTheme(backgroundColor: string, isDark: boolean) {
+function supportsDesktopWindowTranslucency(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    (
+      window as {
+        cronoblockDesktop?: { supportsWindowTranslucency?: boolean };
+      }
+    ).cronoblockDesktop?.supportsWindowTranslucency
+  );
+}
+
+function syncDesktopWindowTheme(
+  backgroundColor: string,
+  isDark: boolean,
+  translucent: boolean
+) {
   if (typeof window === 'undefined') return;
   const desktop = (
     window as {
       cronoblockDesktop?: {
-        setWindowTheme?: (payload: { backgroundColor: string; isDark: boolean }) => void;
+        setWindowTheme?: (payload: {
+          backgroundColor: string;
+          isDark: boolean;
+          translucent: boolean;
+        }) => void;
       };
     }
   ).cronoblockDesktop;
-  desktop?.setWindowTheme?.({ backgroundColor, isDark });
+  desktop?.setWindowTheme?.({ backgroundColor, isDark, translucent });
 }
 
 export function sanitizeThemePreferences(raw: unknown): CustomThemePreferences {
@@ -385,34 +404,34 @@ const TRANSLUCENT_PROFILE: Record<
   }
 > = {
   subtle: {
-    blurPx: 12,
+    blurPx: 14,
     surfaceAlpha: 0.42,
-    lowestAlpha: 0.72,
-    lowAlpha: 0.82,
-    defaultAlpha: 0.86,
-    highAlpha: 0.92,
-    highestAlpha: 0.95,
-    borderAlpha: 0.24,
+    lowestAlpha: 0.56,
+    lowAlpha: 0.64,
+    defaultAlpha: 0.68,
+    highAlpha: 0.88,
+    highestAlpha: 0.78,
+    borderAlpha: 0.18,
   },
   balanced: {
-    blurPx: 18,
-    surfaceAlpha: 0.22,
-    lowestAlpha: 0.52,
-    lowAlpha: 0.66,
-    defaultAlpha: 0.72,
-    highAlpha: 0.84,
-    highestAlpha: 0.88,
-    borderAlpha: 0.28,
+    blurPx: 20,
+    surfaceAlpha: 0.16,
+    lowestAlpha: 0.34,
+    lowAlpha: 0.42,
+    defaultAlpha: 0.48,
+    highAlpha: 0.82,
+    highestAlpha: 0.58,
+    borderAlpha: 0.2,
   },
   crystal: {
-    blurPx: 24,
-    surfaceAlpha: 0.1,
-    lowestAlpha: 0.34,
-    lowAlpha: 0.48,
-    defaultAlpha: 0.56,
+    blurPx: 26,
+    surfaceAlpha: 0.05,
+    lowestAlpha: 0.18,
+    lowAlpha: 0.24,
+    defaultAlpha: 0.3,
     highAlpha: 0.74,
-    highestAlpha: 0.8,
-    borderAlpha: 0.32,
+    highestAlpha: 0.4,
+    borderAlpha: 0.24,
   },
 };
 
@@ -427,8 +446,10 @@ export function applyThemePreferences(
   const customAccent = normalizeHexColor(modePrefs.accent);
   const isTranslucent = Boolean(preferences.translucent);
   const level: TranslucentLevel = preferences.translucentLevel ?? 'balanced';
+  const hasDesktopGlass = isTranslucent && supportsDesktopWindowTranslucency();
 
   rootEl.classList.toggle('translucent', isTranslucent);
+  rootEl.classList.toggle('desktop-glass', hasDesktopGlass);
 
   if (!customBg && !customAccent && !isTranslucent) {
     for (const varName of OVERRIDDEN_THEME_VARS) {
@@ -440,7 +461,7 @@ export function applyThemePreferences(
     const defaultIsDark = mode === 'dark';
     const defaultBg = defaultIsDark ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG;
     updateThemeMetaColor(defaultBg);
-    syncDesktopWindowTheme(defaultBg, defaultIsDark);
+    syncDesktopWindowTheme(defaultBg, defaultIsDark, false);
     return defaultIsDark;
   }
 
@@ -464,22 +485,22 @@ export function applyThemePreferences(
     : mixHexColors(surface, '#000000', 0.13);
 
   const onSurface = isDarkSurface
-    ? mixHexColors(surface, '#FFFFFF', 0.92)
-    : mixHexColors(surface, '#0B0E15', 0.92);
+    ? '#F4F7FF'
+    : mixHexColors(surface, '#0B0E15', 0.94);
   const onSurfaceVariant = isDarkSurface
-    ? mixHexColors(surface, '#FFFFFF', 0.72)
-    : mixHexColors(surface, '#0B0E15', 0.72);
+    ? '#CBD5E1'
+    : mixHexColors(surface, '#0B0E15', 0.76);
   const outline = isDarkSurface
-    ? mixHexColors(surface, '#FFFFFF', 0.5)
-    : mixHexColors(surface, '#0B0E15', 0.5);
+    ? mixHexColors(surface, '#FFFFFF', 0.56)
+    : mixHexColors(surface, '#0B0E15', 0.52);
   const outlineVariant = isDarkSurface
     ? mixHexColors(surface, '#FFFFFF', 0.2)
     : mixHexColors(surface, '#0B0E15', 0.18);
 
   const inverseSurface = isDarkSurface
-    ? mixHexColors(surface, '#FFFFFF', 0.9)
-    : mixHexColors(surface, '#0B0E15', 0.88);
-  const inverseOnSurface = isDarkSurface ? '#11141C' : '#F6F7FC';
+    ? mixHexColors(surface, '#FFFFFF', 0.92)
+    : mixHexColors(surface, '#0B0E15', 0.9);
+  const inverseOnSurface = isDarkSurface ? '#0D1119' : '#F8FAFF';
 
   const baseAccent = customAccent || (isDarkSurface ? DEFAULT_DARK_ACCENT : DEFAULT_LIGHT_ACCENT);
   const primary = ensureAccessibleAccent(baseAccent, containerLow, isDarkSurface);
@@ -491,38 +512,57 @@ export function applyThemePreferences(
 
   if (isTranslucent) {
     const profile = TRANSLUCENT_PROFILE[level];
-    const secondaryGlow = mixHexColors(
-      baseAccent,
-      isDarkSurface ? '#7C3AED' : '#0EA5E9',
-      0.42
-    );
-    const tertiaryGlow = mixHexColors(
-      baseAccent,
-      isDarkSurface ? '#10B981' : '#A855F7',
-      0.35
-    );
-    const glassEdgeHex = isDarkSurface ? '#FFFFFF' : '#475569';
-    const ambientAlphaPrimary = isDarkSurface ? 0.24 : 0.18;
-    const ambientAlphaSecondary = isDarkSurface ? 0.18 : 0.14;
-    const ambientAlphaTertiary = isDarkSurface ? 0.14 : 0.11;
+    const glassEdgeHex = isDarkSurface ? '#FFFFFF' : '#334155';
 
-    rootStyle.setProperty('--cronoblock-shell-base', surface);
     rootStyle.setProperty('--cronoblock-blur', `${profile.blurPx}px`);
-    rootStyle.setProperty(
-      '--cronoblock-ambient-bg',
-      [
-        `radial-gradient(circle at 12% 14%, ${rgbaFromHex(baseAccent, ambientAlphaPrimary)} 0%, transparent 46%)`,
-        `radial-gradient(circle at 88% 18%, ${rgbaFromHex(secondaryGlow, ambientAlphaSecondary)} 0%, transparent 44%)`,
-        `radial-gradient(circle at 52% 92%, ${rgbaFromHex(tertiaryGlow, ambientAlphaTertiary)} 0%, transparent 52%)`,
-      ].join(', ')
-    );
+
+    if (hasDesktopGlass) {
+      // Let native Windows 11 Acrylic / macOS Vibrancy desktop wallpaper show directly through
+      rootStyle.setProperty('--cronoblock-shell-base', 'transparent');
+      rootStyle.setProperty('--cronoblock-ambient-bg', 'none');
+    } else {
+      // Zen-inspired rich atmospheric aurora behind frosted glass for Browser / Mobile / Win10
+      const auroraBase = customBg
+        ? surface
+        : isDarkSurface
+        ? '#050816'
+        : '#EDF4FF';
+      const cyanGlow = customAccent
+        ? mixHexColors(baseAccent, '#06B6D4', 0.45)
+        : isDarkSurface
+        ? '#0284C7'
+        : '#38BDF8';
+      const magentaGlow = customAccent
+        ? mixHexColors(baseAccent, '#EC4899', 0.48)
+        : isDarkSurface
+        ? '#BE185D'
+        : '#E879F9';
+      const indigoGlow = customAccent
+        ? mixHexColors(baseAccent, '#1D4ED8', 0.5)
+        : isDarkSurface
+        ? '#1E3A8A'
+        : '#818CF8';
+
+      rootStyle.setProperty('--cronoblock-shell-base', auroraBase);
+      rootStyle.setProperty(
+        '--cronoblock-ambient-bg',
+        [
+          `radial-gradient(ellipse 68% 72% at 14% 92%, ${rgbaFromHex(cyanGlow, isDarkSurface ? 0.62 : 0.42)} 0%, transparent 66%)`,
+          `radial-gradient(ellipse 58% 66% at 88% 76%, ${rgbaFromHex(magentaGlow, isDarkSurface ? 0.52 : 0.34)} 0%, transparent 64%)`,
+          `radial-gradient(ellipse 75% 64% at 48% 36%, ${rgbaFromHex(indigoGlow, isDarkSurface ? 0.46 : 0.28)} 0%, transparent 72%)`,
+        ].join(', ')
+      );
+    }
+
+    const glassTintSurface = isDarkSurface ? mixHexColors(surface, '#060A14', 0.45) : mixHexColors(surface, '#FFFFFF', 0.55);
+    const glassTintLow = isDarkSurface ? mixHexColors(containerLow, '#0B1324', 0.35) : mixHexColors(containerLow, '#FFFFFF', 0.65);
 
     sharedPalette = {
       background: surface,
       'on-background': onSurface,
-      surface: rgbaFromHex(surface, profile.surfaceAlpha),
-      'surface-container-lowest': rgbaFromHex(containerLowest, profile.lowestAlpha),
-      'surface-container-low': rgbaFromHex(containerLow, profile.lowAlpha),
+      surface: rgbaFromHex(glassTintSurface, profile.surfaceAlpha),
+      'surface-container-lowest': rgbaFromHex(glassTintSurface, profile.lowestAlpha),
+      'surface-container-low': rgbaFromHex(glassTintLow, profile.lowAlpha),
       'surface-container': rgbaFromHex(containerDefault, profile.defaultAlpha),
       'surface-container-high': rgbaFromHex(containerHigh, profile.highAlpha),
       'surface-container-highest': rgbaFromHex(containerHighest, profile.highestAlpha),
@@ -570,6 +610,6 @@ export function applyThemePreferences(
   }
 
   updateThemeMetaColor(surface);
-  syncDesktopWindowTheme(surface, isDarkSurface);
+  syncDesktopWindowTheme(surface, isDarkSurface, isTranslucent);
   return isDarkSurface;
 }
