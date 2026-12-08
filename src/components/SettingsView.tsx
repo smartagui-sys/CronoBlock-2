@@ -4,6 +4,7 @@ import {
   BellOff,
   BellRing,
   Clock,
+  Layers,
   Moon,
   RotateCcw,
   Sun,
@@ -20,7 +21,9 @@ import {
   DEFAULT_LIGHT_BG,
   LIGHT_BG_PRESETS,
   ModeThemeColors,
+  TRANSLUCENT_LEVEL_OPTIONS,
   ThemeMode,
+  TranslucentLevel,
 } from '../utils/themeUtils';
 import {
   BrowserPermissionState,
@@ -43,6 +46,8 @@ interface SettingsViewProps {
   onSetThemeMode: (mode: ThemeMode) => void;
   onUpdateModeColors: (mode: ThemeMode, patch: Partial<ModeThemeColors>) => void;
   onResetModeColors: (mode: ThemeMode) => void;
+  onToggleTranslucent: () => void;
+  onChangeTranslucentLevel: (level: TranslucentLevel) => void;
   onToggleNotifications: () => void;
   onToggleSound: () => void;
   onChangeSoundStyle: (style: NotificationSoundStyle) => void;
@@ -68,6 +73,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSetThemeMode,
   onUpdateModeColors,
   onResetModeColors,
+  onToggleTranslucent,
+  onChangeTranslucentLevel,
   onToggleNotifications,
   onToggleSound,
   onChangeSoundStyle,
@@ -173,6 +180,73 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Translucent Glass Mode */}
+            <div className="flex flex-col gap-2.5 pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60">
+              <button
+                type="button"
+                onClick={onToggleTranslucent}
+                aria-pressed={Boolean(themePrefs.translucent)}
+                className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded border text-left transition-colors duration-100 ${
+                  themePrefs.translucent
+                    ? 'border-light-primary/45 dark:border-dark-primary/45 bg-light-primary/8 dark:bg-dark-primary/10 text-light-on-surface dark:text-dark-on-surface'
+                    : 'border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface hover:border-light-outline dark:hover:border-dark-outline'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Layers
+                    className={`w-4 h-4 shrink-0 ${
+                      themePrefs.translucent
+                        ? 'text-light-primary dark:text-dark-primary'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+                    }`}
+                  />
+                  <span className="flex flex-col min-w-0">
+                    <span className="font-label text-label-md">Modo translúcido</span>
+                    <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      Aplica efecto de cristal esmerilado con desenfoque en paneles y tarjetas
+                    </span>
+                  </span>
+                </span>
+                <span className="font-mono text-mono-sm tabular-nums shrink-0">
+                  {themePrefs.translucent ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              {themePrefs.translucent && (
+                <div className="flex flex-col gap-2 px-3.5 py-3 rounded border border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container-lowest dark:bg-dark-surface-container">
+                  <span className="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    Intensidad del cristal
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {TRANSLUCENT_LEVEL_OPTIONS.map((opt) => {
+                      const activeLevel = themePrefs.translucentLevel ?? 'balanced';
+                      const selected = activeLevel === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onChangeTranslucentLevel(opt.id)}
+                          aria-pressed={selected}
+                          className={`flex flex-col items-start px-3 py-2 rounded border text-left transition-colors ${
+                            selected
+                              ? 'border-light-primary dark:border-dark-primary bg-light-primary/10 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface'
+                              : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline dark:hover:border-dark-outline'
+                          }`}
+                        >
+                          <span className="font-label text-label-md whitespace-nowrap">
+                            {opt.label}
+                          </span>
+                          <span className="font-body text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant leading-tight mt-0.5">
+                            {opt.description}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Full Interactive Color Wheel Panel */}

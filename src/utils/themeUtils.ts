@@ -1,4 +1,5 @@
 export type ThemeMode = 'light' | 'dark';
+export type TranslucentLevel = 'subtle' | 'balanced' | 'crystal';
 
 export interface ModeThemeColors {
   background: string; // '' means default palette for that mode
@@ -8,6 +9,8 @@ export interface ModeThemeColors {
 export interface CustomThemePreferences {
   light: ModeThemeColors;
   dark: ModeThemeColors;
+  translucent?: boolean;
+  translucentLevel?: TranslucentLevel;
 }
 
 export interface BackgroundPreset {
@@ -15,6 +18,16 @@ export interface BackgroundPreset {
   label: string;
   hex: string; // '' means default theme palette
 }
+
+export const TRANSLUCENT_LEVEL_OPTIONS: {
+  id: TranslucentLevel;
+  label: string;
+  description: string;
+}[] = [
+  { id: 'subtle', label: 'Suave', description: 'Velo ligero y muy nítido' },
+  { id: 'balanced', label: 'Equilibrado', description: 'Cristal esmerilado ideal' },
+  { id: 'crystal', label: 'Cristal', description: 'Máxima transparencia' },
+];
 
 export const DEFAULT_LIGHT_BG = '#F9F9FF';
 export const DEFAULT_DARK_BG = '#10131A';
@@ -24,6 +37,8 @@ export const DEFAULT_DARK_ACCENT = '#ADC6FF';
 export const DEFAULT_THEME_PREFERENCES: CustomThemePreferences = {
   light: { background: '', accent: '' },
   dark: { background: '', accent: '' },
+  translucent: false,
+  translucentLevel: 'balanced',
 };
 
 export const DARK_BG_PRESETS: BackgroundPreset[] = [
@@ -254,6 +269,12 @@ export function mixHexColors(hexA: string, hexB: string, ratioB: number): string
   });
 }
 
+function rgbaFromHex(hex: string, alpha: number): string {
+  const rgb = hexToRgb(hex) ?? hexToRgbValues(hex);
+  const a = Math.max(0, Math.min(1, Number(alpha.toFixed(3))));
+  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${a})`;
+}
+
 function srgbChannelToLinear(value: number): number {
   const s = value / 255;
   return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
@@ -320,6 +341,8 @@ export function sanitizeThemePreferences(raw: unknown): CustomThemePreferences {
   const fallback: CustomThemePreferences = {
     light: { background: '', accent: '' },
     dark: { background: '', accent: '' },
+    translucent: false,
+    translucentLevel: 'balanced',
   };
   if (!raw || typeof raw !== 'object') return fallback;
   const obj = raw as Record<string, unknown>;
@@ -333,25 +356,87 @@ export function sanitizeThemePreferences(raw: unknown): CustomThemePreferences {
     };
   };
 
+  const level: TranslucentLevel =
+    obj.translucentLevel === 'subtle' ||
+    obj.translucentLevel === 'balanced' ||
+    obj.translucentLevel === 'crystal'
+      ? obj.translucentLevel
+      : 'balanced';
+
   return {
     light: parseMode(obj.light),
     dark: parseMode(obj.dark),
+    translucent: Boolean(obj.translucent),
+    translucentLevel: level,
   };
 }
+
+const TRANSLUCENT_PROFILE: Record<
+  TranslucentLevel,
+  {
+    blurPx: number;
+    surfaceAlpha: number;
+    lowestAlpha: number;
+    lowAlpha: number;
+    defaultAlpha: number;
+    highAlpha: number;
+    highestAlpha: number;
+    borderAlpha: number;
+  }
+> = {
+  subtle: {
+    blurPx: 12,
+    surfaceAlpha: 0.42,
+    lowestAlpha: 0.72,
+    lowAlpha: 0.82,
+    defaultAlpha: 0.86,
+    highAlpha: 0.92,
+    highestAlpha: 0.95,
+    borderAlpha: 0.24,
+  },
+  balanced: {
+    blurPx: 18,
+    surfaceAlpha: 0.22,
+    lowestAlpha: 0.52,
+    lowAlpha: 0.66,
+    defaultAlpha: 0.72,
+    highAlpha: 0.84,
+    highestAlpha: 0.88,
+    borderAlpha: 0.28,
+  },
+  crystal: {
+    blurPx: 24,
+    surfaceAlpha: 0.1,
+    lowestAlpha: 0.34,
+    lowAlpha: 0.48,
+    defaultAlpha: 0.56,
+    highAlpha: 0.74,
+    highestAlpha: 0.8,
+    borderAlpha: 0.32,
+  },
+};
 
 export function applyThemePreferences(
   mode: ThemeMode,
   preferences: CustomThemePreferences
 ): boolean {
-  const rootStyle = document.documentElement.style;
+  const rootEl = document.documentElement;
+  const rootStyle = rootEl.style;
   const modePrefs = preferences[mode];
   const customBg = normalizeHexColor(modePrefs.background);
   const customAccent = normalizeHexColor(modePrefs.accent);
+  const isTranslucent = Boolean(preferences.translucent);
+  const level: TranslucentLevel = preferences.translucentLevel ?? 'balanced';
 
-  if (!customBg && !customAccent) {
+  rootEl.classList.toggle('translucent', isTranslucent);
+
+  if (!customBg && !customAccent && !isTranslucent) {
     for (const varName of OVERRIDDEN_THEME_VARS) {
       rootStyle.removeProperty(varName);
     }
+    rootStyle.removeProperty('--cronoblock-shell-base');
+    rootStyle.removeProperty('--cronoblock-ambient-bg');
+    rootStyle.removeProperty('--cronoblock-blur');
     const defaultIsDark = mode === 'dark';
     const defaultBg = defaultIsDark ? DEFAULT_DARK_BG : DEFAULT_LIGHT_BG;
     updateThemeMetaColor(defaultBg);
@@ -402,26 +487,82 @@ export function applyThemePreferences(
   const primaryContainer = customAccent || (isDarkSurface ? '#4D8EFF' : '#2170E4');
   const onPrimaryContainer = isDarkBackgroundHex(primaryContainer) ? '#FFFFFF' : '#001C46';
 
-  const sharedPalette: Record<string, string> = {
-    background: surface,
-    'on-background': onSurface,
-    surface,
-    'surface-container-lowest': containerLowest,
-    'surface-container-low': containerLow,
-    'surface-container': containerDefault,
-    'surface-container-high': containerHigh,
-    'surface-container-highest': containerHighest,
-    'on-surface': onSurface,
-    'on-surface-variant': onSurfaceVariant,
-    outline,
-    'outline-variant': outlineVariant,
-    'inverse-surface': inverseSurface,
-    'inverse-on-surface': inverseOnSurface,
-    primary,
-    'on-primary': onPrimary,
-    'primary-container': primaryContainer,
-    'on-primary-container': onPrimaryContainer,
-  };
+  let sharedPalette: Record<string, string>;
+
+  if (isTranslucent) {
+    const profile = TRANSLUCENT_PROFILE[level];
+    const secondaryGlow = mixHexColors(
+      baseAccent,
+      isDarkSurface ? '#7C3AED' : '#0EA5E9',
+      0.42
+    );
+    const tertiaryGlow = mixHexColors(
+      baseAccent,
+      isDarkSurface ? '#10B981' : '#A855F7',
+      0.35
+    );
+    const glassEdgeHex = isDarkSurface ? '#FFFFFF' : '#475569';
+    const ambientAlphaPrimary = isDarkSurface ? 0.24 : 0.18;
+    const ambientAlphaSecondary = isDarkSurface ? 0.18 : 0.14;
+    const ambientAlphaTertiary = isDarkSurface ? 0.14 : 0.11;
+
+    rootStyle.setProperty('--cronoblock-shell-base', surface);
+    rootStyle.setProperty('--cronoblock-blur', `${profile.blurPx}px`);
+    rootStyle.setProperty(
+      '--cronoblock-ambient-bg',
+      [
+        `radial-gradient(circle at 12% 14%, ${rgbaFromHex(baseAccent, ambientAlphaPrimary)} 0%, transparent 46%)`,
+        `radial-gradient(circle at 88% 18%, ${rgbaFromHex(secondaryGlow, ambientAlphaSecondary)} 0%, transparent 44%)`,
+        `radial-gradient(circle at 52% 92%, ${rgbaFromHex(tertiaryGlow, ambientAlphaTertiary)} 0%, transparent 52%)`,
+      ].join(', ')
+    );
+
+    sharedPalette = {
+      background: surface,
+      'on-background': onSurface,
+      surface: rgbaFromHex(surface, profile.surfaceAlpha),
+      'surface-container-lowest': rgbaFromHex(containerLowest, profile.lowestAlpha),
+      'surface-container-low': rgbaFromHex(containerLow, profile.lowAlpha),
+      'surface-container': rgbaFromHex(containerDefault, profile.defaultAlpha),
+      'surface-container-high': rgbaFromHex(containerHigh, profile.highAlpha),
+      'surface-container-highest': rgbaFromHex(containerHighest, profile.highestAlpha),
+      'on-surface': onSurface,
+      'on-surface-variant': onSurfaceVariant,
+      outline,
+      'outline-variant': rgbaFromHex(glassEdgeHex, profile.borderAlpha),
+      'inverse-surface': inverseSurface,
+      'inverse-on-surface': inverseOnSurface,
+      primary,
+      'on-primary': onPrimary,
+      'primary-container': primaryContainer,
+      'on-primary-container': onPrimaryContainer,
+    };
+  } else {
+    rootStyle.removeProperty('--cronoblock-shell-base');
+    rootStyle.removeProperty('--cronoblock-ambient-bg');
+    rootStyle.removeProperty('--cronoblock-blur');
+
+    sharedPalette = {
+      background: surface,
+      'on-background': onSurface,
+      surface,
+      'surface-container-lowest': containerLowest,
+      'surface-container-low': containerLow,
+      'surface-container': containerDefault,
+      'surface-container-high': containerHigh,
+      'surface-container-highest': containerHighest,
+      'on-surface': onSurface,
+      'on-surface-variant': onSurfaceVariant,
+      outline,
+      'outline-variant': outlineVariant,
+      'inverse-surface': inverseSurface,
+      'inverse-on-surface': inverseOnSurface,
+      primary,
+      'on-primary': onPrimary,
+      'primary-container': primaryContainer,
+      'on-primary-container': onPrimaryContainer,
+    };
+  }
 
   for (const [token, value] of Object.entries(sharedPalette)) {
     rootStyle.setProperty(`--color-light-${token}`, value);

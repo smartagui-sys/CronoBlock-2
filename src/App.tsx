@@ -54,6 +54,7 @@ import {
   DEFAULT_THEME_PREFERENCES,
   ModeThemeColors,
   ThemeMode,
+  TranslucentLevel,
   applyThemePreferences,
   normalizeHexColor,
   sanitizeThemePreferences,
@@ -913,8 +914,24 @@ export default function App() {
     });
   };
 
+  const handleToggleTranslucent = () => {
+    setThemePrefs((prev) => ({
+      ...prev,
+      translucent: !prev.translucent,
+      translucentLevel: prev.translucentLevel ?? 'balanced',
+    }));
+  };
+
+  const handleChangeTranslucentLevel = (level: TranslucentLevel) => {
+    setThemePrefs((prev) => ({
+      ...prev,
+      translucent: true,
+      translucentLevel: level,
+    }));
+  };
+
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
+    <div className="cronoblock-shell h-screen w-screen overflow-hidden flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface">
       <Header
         activeView={activeView}
         onChangeView={setActiveView}
@@ -1093,6 +1110,8 @@ export default function App() {
               onSetThemeMode={setThemeMode}
               onUpdateModeColors={handleUpdateModeColors}
               onResetModeColors={handleResetModeColors}
+              onToggleTranslucent={handleToggleTranslucent}
+              onChangeTranslucentLevel={handleChangeTranslucentLevel}
               onToggleNotifications={handleToggleNotifications}
               onToggleSound={handleToggleSound}
               onChangeSoundStyle={handleChangeSoundStyle}
