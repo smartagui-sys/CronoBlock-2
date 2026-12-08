@@ -1,7 +1,7 @@
 {
-  "version": "1.3.20",
-  "versionCode": 23,
+  "version": "1.3.21",
+  "versionCode": 24,
   "releasedAt": "2026-12-08",
   "bundleAsset": "CronoBlock-WebBundle.zip",
-  "notes": "Modo translúcido real estilo cristal/Zen con acrílico nativo en Windows 11, vibración en Mac y fondo aurora translúcido en navegador y móvil."
+  "notes": "Release completo v1.3.21 con todas las versiones (Windows, Mac, Android, iOS y WebBundle) incluyendo Modo translúcido real y selector de semana."
 }
