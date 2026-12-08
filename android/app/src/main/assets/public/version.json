@@ -1,7 +1,7 @@
 {
-  "version": "1.3.17",
-  "versionCode": 20,
+  "version": "1.3.18",
+  "versionCode": 21,
   "releasedAt": "2026-12-08",
   "bundleAsset": "CronoBlock-WebBundle.zip",
-  "notes": "Mejoras de notificaciones y sonido en Windows, Mac, Android, iOS y navegador (avisos nativos en segundo plano, tonos elegibles y canal de audio dedicado)."
+  "notes": "Selector libre de semana por calendario, mes, año o fecha y guardado automático de la semana activa al volver a abrir la app."
 }

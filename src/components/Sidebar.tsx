@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,11 +10,11 @@ import {
 import { BlockTemplate, CategoryId, TimeBlock, ViewMode } from '../types/schedule';
 import {
   CATEGORY_LIST,
-  TODAY_ISO,
   formatHoursNumeric,
   formatISODate,
   getMondayOfWeek,
   getMonthTitle,
+  getTodayISO,
   parseISODate,
   timeToMinutes,
 } from '../utils/timeUtils';
@@ -60,6 +60,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     month: initialDate.getMonth(),
   });
 
+  useEffect(() => {
+    const dt = parseISODate(weekStart);
+    setCalendarMonth({ year: dt.getFullYear(), month: dt.getMonth() });
+  }, [weekStart]);
+
   // Compute category minutes for the current week
   const categoryMinutes = useMemo(() => {
     const totals: Record<CategoryId, number> = {
@@ -77,6 +82,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const anyHidden = Object.values(visibleCategories).some((v) => !v);
 
   // Build 42-day mini calendar matrix
+  const todayIso = getTodayISO();
   const monthDays = useMemo(() => {
     const firstOfMonth = new Date(calendarMonth.year, calendarMonth.month, 1);
     const firstDayWeekday = (firstOfMonth.getDay() + 6) % 7; // Monday = 0
@@ -88,7 +94,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       const isCurrentMonth = dt.getMonth() === calendarMonth.month;
       const cellWeekStart = getMondayOfWeek(iso);
       const isSelectedWeek = cellWeekStart === weekStart;
-      const isToday = iso === TODAY_ISO;
+      const isToday = iso === todayIso;
       return {
         iso,
         dayNum: dt.getDate(),
@@ -98,7 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         weekStart: cellWeekStart,
       };
     });
-  }, [calendarMonth, weekStart]);
+  }, [calendarMonth, weekStart, todayIso]);
 
   const shiftMonth = (delta: number) => {
     setCalendarMonth((prev) => {
@@ -173,7 +179,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   cell.isToday
                     ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-semibold'
                     : cell.isSelectedWeek
-                    ? 'bg-light-surface-container-highest dark:bg-dark-surface-container-highest text-light-on-surface dark:text-dark-on-surface font-medium'
+                    ? 'bg-light-primary/15 dark:bg-dark-primary/20 text-light-on-surface dark:text-dark-on-surface font-semibold'
                     : cell.isCurrentMonth
                     ? 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high'
                     : 'text-light-outline/55 dark:text-dark-outline/55 hover:bg-light-surface-container-high/50 dark:hover:bg-dark-surface-container-high/50'

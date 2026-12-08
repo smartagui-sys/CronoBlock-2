@@ -5,8 +5,24 @@ export const GRID_END_HOUR = 23;
 export const SLOT_MINUTES = 30;
 export const SLOT_HEIGHT_PX = 32; // 64px per hour, comfortable density
 
-export const TODAY_ISO = '2026-12-01';
 export const DEFAULT_WEEK_START = '2026-11-30';
+
+export function formatISODate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getTodayISO(): string {
+  return formatISODate(new Date());
+}
+
+export function getCurrentWeekStart(): string {
+  return getMondayOfWeek(getTodayISO());
+}
+
+export const TODAY_ISO = getTodayISO();
 
 export const CATEGORIES: Record<CategoryId, CategoryMeta> = {
   training: {
@@ -95,7 +111,7 @@ const MONTH_NAMES_SHORT = [
   'dic',
 ];
 
-const MONTH_NAMES_FULL = [
+export const MONTH_NAMES_FULL = [
   'Enero',
   'Febrero',
   'Marzo',
@@ -110,16 +126,16 @@ const MONTH_NAMES_FULL = [
   'Diciembre',
 ];
 
+export function isValidISODate(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
 export function parseISODate(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d);
-}
-
-export function formatISODate(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
 }
 
 export function addDays(iso: string, days: number): string {
@@ -136,6 +152,15 @@ export function getMondayOfWeek(iso: string): string {
   return formatISODate(dt);
 }
 
+export function getISOWeekNumber(iso: string): number {
+  const dt = parseISODate(iso);
+  const utc = new Date(Date.UTC(dt.getFullYear(), dt.getMonth(), dt.getDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  return Math.ceil(((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+}
+
 export interface WeekDayInfo {
   dayIndex: number;
   iso: string;
@@ -148,6 +173,7 @@ export interface WeekDayInfo {
 }
 
 export function getWeekDays(weekStart: string): WeekDayInfo[] {
+  const todayIso = getTodayISO();
   return Array.from({ length: 7 }, (_, idx) => {
     const iso = addDays(weekStart, idx);
     const dt = parseISODate(iso);
@@ -163,7 +189,7 @@ export function getWeekDays(weekStart: string): WeekDayInfo[] {
       weekdayFull,
       weekdayShort,
       fullLabel: `${weekdayFull} ${dateNumber} ${monthShort}`,
-      isToday: iso === TODAY_ISO,
+      isToday: iso === todayIso,
     };
   });
 }

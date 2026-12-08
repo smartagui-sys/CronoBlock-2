@@ -19,7 +19,10 @@ import {
   addDays,
   formatHoursNumeric,
   formatWeekRangeLabel,
+  getCurrentWeekStart,
+  getMondayOfWeek,
   getWeekDays,
+  isValidISODate,
   minutesToTime,
   timeToMinutes,
 } from './utils/timeUtils';
@@ -45,6 +48,7 @@ import { SettingsView } from './components/SettingsView';
 import { BlockModal } from './components/BlockModal';
 import { BlockInfoModal } from './components/BlockInfoModal';
 import { LocalPhotosModal } from './components/LocalPhotosModal';
+import { WeekPickerPopover } from './components/WeekPickerPopover';
 import {
   CustomThemePreferences,
   DEFAULT_THEME_PREFERENCES,
@@ -56,6 +60,7 @@ import {
 } from './utils/themeUtils';
 
 const STORAGE_BLOCKS_KEY = 'cronoblock_blocks_v1';
+const STORAGE_SELECTED_WEEK_KEY = 'cronoblock_selected_week_v1';
 const STORAGE_THEME_KEY = 'cronoblock_theme_v1';
 const STORAGE_LEGACY_BG_COLOR_KEY = 'cronoblock_bg_color_v1';
 const STORAGE_THEME_PREFS_KEY = 'cronoblock_theme_prefs_v2';
@@ -130,7 +135,17 @@ export default function App() {
   const isDark = themeMode === 'dark';
 
   const [activeView, setActiveView] = useState<ViewMode>('week');
-  const [weekStart, setWeekStart] = useState<string>(DEFAULT_WEEK_START);
+  const [weekStart, setWeekStart] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_SELECTED_WEEK_KEY);
+      if (saved && isValidISODate(saved)) {
+        return getMondayOfWeek(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_WEEK_START;
+  });
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -291,6 +306,14 @@ export default function App() {
       // ignore
     }
   }, [themeMode, themePrefs]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_SELECTED_WEEK_KEY, weekStart);
+    } catch {
+      // ignore
+    }
+  }, [weekStart]);
 
   useEffect(() => {
     try {
@@ -458,6 +481,11 @@ export default function App() {
 
   const weekDays = useMemo(() => getWeekDays(weekStart), [weekStart]);
   const weekRangeLabel = useMemo(() => formatWeekRangeLabel(weekStart), [weekStart]);
+
+  const weeksWithBlocks = useMemo(
+    () => new Set(blocks.map((b) => b.weekStart)),
+    [blocks]
+  );
 
   const weekBlocks = useMemo(
     () => blocks.filter((b) => b.weekStart === weekStart),
@@ -930,7 +958,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setWeekStart(DEFAULT_WEEK_START)}
+                  onClick={() => setWeekStart(getCurrentWeekStart())}
                   className="px-3 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-100 font-label text-label-md whitespace-nowrap"
                 >
                   Hoy
@@ -945,10 +973,13 @@ export default function App() {
                 </button>
               </div>
 
-              <div className="flex items-baseline gap-2.5 min-w-0">
-                <h1 className="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
-                  {weekRangeLabel}
-                </h1>
+              <div className="flex items-center gap-2 min-w-0">
+                <WeekPickerPopover
+                  weekStart={weekStart}
+                  weekRangeLabel={weekRangeLabel}
+                  weeksWithBlocks={weeksWithBlocks}
+                  onSelectWeekStart={setWeekStart}
+                />
                 <span className="hidden sm:inline font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                   · {formatHoursNumeric(totalWeekMinutes)} planificadas
                 </span>
