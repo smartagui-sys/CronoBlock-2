@@ -32,12 +32,14 @@ import { StoredPhotoImage } from './StoredPhotoImage';
 interface BlockInfoModalProps {
   block: TimeBlock | null;
   weekDays: WeekDayInfo[];
+  matchingSeriesCount?: number;
   onClose: () => void;
   onEdit: (block: TimeBlock) => void;
   onToggleComplete: (id: string) => void;
   onToggleSubtask: (blockId: string, subtaskId: string) => void;
   onDuplicate: (block: TimeBlock) => void;
   onDelete: (id: string) => void;
+  onDeleteSeries?: (id: string) => void;
   onRequestPhotos: (onPicked: (added: BlockPhoto[]) => void) => void;
   onAddPhotosToBlock: (blockId: string, added: BlockPhoto[]) => void;
   onRemovePhotoFromBlock: (blockId: string, photoId: string) => void;
@@ -46,20 +48,24 @@ interface BlockInfoModalProps {
 export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
   block,
   weekDays,
+  matchingSeriesCount = 1,
   onClose,
   onEdit,
   onToggleComplete,
   onToggleSubtask,
   onDuplicate,
   onDelete,
+  onDeleteSeries,
   onRequestPhotos,
   onAddPhotosToBlock,
   onRemovePhotoFromBlock,
 }) => {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   useEffect(() => {
     setLightboxIndex(null);
+    setConfirmingDelete(false);
   }, [block?.id]);
 
   useEffect(() => {
@@ -410,58 +416,97 @@ export const BlockInfoModal: React.FC<BlockInfoModalProps> = ({
 
         {/* Footer Actions */}
         <footer className="flex flex-wrap items-center justify-between gap-2.5 px-6 py-4 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline-variant">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => onToggleComplete(block.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded border font-label text-label-md transition-colors ${
-                block.completed
-                  ? 'border-category-training/50 bg-category-training/12 text-[#059669] dark:text-category-training'
-                  : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest'
-              }`}
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>{block.completed ? 'Completado' : 'Completar'}</span>
-            </button>
+          {confirmingDelete && matchingSeriesCount > 1 && onDeleteSeries ? (
+            <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
+              <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Este bloque se repite ({matchingSeriesCount} en total):
+              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(false)}
+                  className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md whitespace-nowrap"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(block.id)}
+                  className="px-3 py-1.5 rounded border border-light-error/40 dark:border-dark-error/40 text-light-error dark:text-dark-error hover:bg-light-error/10 dark:hover:bg-dark-error/10 font-label text-label-md whitespace-nowrap"
+                >
+                  Solo este
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDeleteSeries(block.id)}
+                  className="px-3 py-1.5 rounded bg-light-error dark:bg-dark-error text-white hover:opacity-90 font-label text-label-md whitespace-nowrap"
+                >
+                  Eliminar todos ({matchingSeriesCount})
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => onToggleComplete(block.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded border font-label text-label-md transition-colors ${
+                    block.completed
+                      ? 'border-category-training/50 bg-category-training/12 text-[#059669] dark:text-category-training'
+                      : 'border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest'
+                  }`}
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{block.completed ? 'Completado' : 'Completar'}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => onDuplicate(block)}
-              title="Duplicar bloque"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md transition-colors"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Duplicar</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => onDuplicate(block)}
+                  title="Duplicar bloque"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md transition-colors"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Duplicar</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => onDelete(block.id)}
-              title="Eliminar bloque"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded text-light-error dark:text-dark-error hover:bg-light-error/10 dark:hover:bg-dark-error/10 font-label text-label-md transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Eliminar</span>
-            </button>
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (matchingSeriesCount > 1 && onDeleteSeries) {
+                      setConfirmingDelete(true);
+                    } else {
+                      onDelete(block.id);
+                    }
+                  }}
+                  title="Eliminar bloque"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded text-light-error dark:text-dark-error hover:bg-light-error/10 dark:hover:bg-dark-error/10 font-label text-label-md transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Eliminar</span>
+                </button>
+              </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md transition-colors"
-            >
-              Cerrar
-            </button>
-            <button
-              type="button"
-              onClick={() => onEdit(block)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-lg transition-opacity"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span>Editar</span>
-            </button>
-          </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3.5 py-2 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md transition-colors"
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEdit(block)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 font-label text-label-lg transition-opacity"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Editar</span>
+                </button>
+              </div>
+            </>
+          )}
         </footer>
       </section>
 

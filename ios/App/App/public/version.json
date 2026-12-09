@@ -1,7 +1,7 @@
 {
-  "version": "1.3.23",
-  "versionCode": 26,
+  "version": "1.3.24",
+  "versionCode": 27,
   "releasedAt": "2026-12-09",
   "bundleAsset": "CronoBlock-WebBundle.zip",
-  "notes": "Horarios numéricos libres (00:00 a 23:59 minuto a minuto) al crear o editar bloques y grilla semanal completa de 24 horas."
+  "notes": "Horarios numéricos libres (00:00 a 23:59) y opción para eliminar solo un bloque o todos los bloques repetidos en todos los días."
 }

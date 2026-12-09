@@ -30,12 +30,14 @@ interface BlockModalProps {
   mode: 'create' | 'edit';
   initialBlock: Omit<TimeBlock, 'id'> & { id?: string };
   weekDays: WeekDayInfo[];
+  matchingSeriesCount?: number;
   onClose: () => void;
   onSave: (
     blockData: Omit<TimeBlock, 'id'> & { id?: string },
     repeatPattern: RepeatPattern
   ) => void;
   onDelete?: (id: string) => void;
+  onDeleteSeries?: (id: string) => void;
   onDuplicate?: (blockData: Omit<TimeBlock, 'id'>) => void;
   onRequestPhotos?: (onPicked: (added: BlockPhoto[]) => void) => void;
 }
@@ -58,9 +60,11 @@ export const BlockModal: React.FC<BlockModalProps> = ({
   mode,
   initialBlock,
   weekDays,
+  matchingSeriesCount = 1,
   onClose,
   onSave,
   onDelete,
+  onDeleteSeries,
   onDuplicate,
   onRequestPhotos,
 }) => {
@@ -85,6 +89,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
   const [newSubtaskText, setNewSubtaskText] = useState('');
   const [photos, setPhotos] = useState<BlockPhoto[]>(initialBlock.photos ?? []);
   const [repeatPattern, setRepeatPattern] = useState<RepeatPattern>('none');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -108,6 +113,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
       setNewSubtaskText('');
       setPhotos(initialBlock.photos ?? []);
       setRepeatPattern('none');
+      setConfirmingDelete(false);
       setErrorMsg(null);
       setTimeout(() => {
         titleInputRef.current?.focus();
@@ -182,6 +188,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
     location: location.trim() || undefined,
     subtasks: subtasks.length > 0 ? subtasks : undefined,
     photos: photos.length > 0 ? photos : undefined,
+    seriesId: initialBlock.seriesId,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -728,54 +735,98 @@ export const BlockModal: React.FC<BlockModalProps> = ({
 
           {/* Footer Actions */}
           <footer className="flex items-center justify-between gap-gutter-sm px-6 py-4 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
-            <div className="flex items-center gap-2">
-              {mode === 'edit' && initialBlock.id && onDelete ? (
-                <>
+            {confirmingDelete &&
+            mode === 'edit' &&
+            initialBlock.id &&
+            matchingSeriesCount > 1 &&
+            onDeleteSeries &&
+            onDelete ? (
+              <div className="w-full flex flex-wrap items-center justify-between gap-2.5">
+                <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Este bloque se repite ({matchingSeriesCount} en total):
+                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDelete(false)}
+                    className="px-3 py-1.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md whitespace-nowrap"
+                  >
+                    Cancelar
+                  </button>
                   <button
                     type="button"
                     onClick={() => onDelete(initialBlock.id!)}
-                    className="px-3 py-2 rounded text-light-error dark:text-dark-error hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-100 font-label text-label-lg whitespace-nowrap shrink-0"
+                    className="px-3 py-1.5 rounded border border-light-error/40 dark:border-dark-error/40 text-light-error dark:text-dark-error hover:bg-light-error/10 dark:hover:bg-dark-error/10 font-label text-label-md whitespace-nowrap"
                   >
-                    Eliminar
+                    Solo este
                   </button>
-                  {onDuplicate && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const payload = buildPayload();
-                        delete payload.id;
-                        onDuplicate(payload);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 font-label text-label-md whitespace-nowrap shrink-0"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Duplicar</span>
-                    </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteSeries(initialBlock.id!)}
+                    className="px-3 py-1.5 rounded bg-light-error dark:bg-dark-error text-white hover:opacity-90 font-label text-label-md whitespace-nowrap"
+                  >
+                    Eliminar todos ({matchingSeriesCount})
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-2">
+                  {mode === 'edit' && initialBlock.id && onDelete ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (matchingSeriesCount > 1 && onDeleteSeries) {
+                            setConfirmingDelete(true);
+                          } else {
+                            onDelete(initialBlock.id!);
+                          }
+                        }}
+                        className="px-3 py-2 rounded text-light-error dark:text-dark-error hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-100 font-label text-label-lg whitespace-nowrap shrink-0"
+                      >
+                        Eliminar
+                      </button>
+                      {onDuplicate && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const payload = buildPayload();
+                            delete payload.id;
+                            onDuplicate(payload);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-100 font-label text-label-md whitespace-nowrap shrink-0"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Duplicar</span>
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {startTime} – {endTime}
+                    </span>
                   )}
-                </>
-              ) : (
-                <span className="font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  {startTime} – {endTime}
-                </span>
-              )}
-            </div>
+                </div>
 
-            <div className="flex items-center gap-gutter-sm">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3.5 py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest transition-colors duration-100 font-label text-label-lg whitespace-nowrap shrink-0"
-              >
-                Cancelar
-              </button>
+                <div className="flex items-center gap-gutter-sm">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-3.5 py-2 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest transition-colors duration-100 font-label text-label-lg whitespace-nowrap shrink-0"
+                  >
+                    Cancelar
+                  </button>
 
-              <button
-                type="submit"
-                className="px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 active:opacity-80 transition-opacity duration-100 font-label text-label-lg whitespace-nowrap shrink-0"
-              >
-                Guardar
-              </button>
-            </div>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded bg-light-inverse-surface dark:bg-dark-inverse-surface text-light-inverse-on-surface dark:text-dark-inverse-on-surface hover:opacity-90 active:opacity-80 transition-opacity duration-100 font-label text-label-lg whitespace-nowrap shrink-0"
+                  >
+                    Guardar
+                  </button>
+                </div>
+              </>
+            )}
           </footer>
         </form>
       </section>

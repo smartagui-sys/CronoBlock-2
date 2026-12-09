@@ -77,7 +77,7 @@ interface ModalState {
 
 interface ToastState {
   message: string;
-  undoBlock?: TimeBlock;
+  undoBlocks?: TimeBlock[];
 }
 
 interface ActiveReminder {
@@ -586,7 +586,12 @@ export default function App() {
     repeatPattern: RepeatPattern
   ) => {
     const isEdit = modalState.mode === 'edit' && Boolean(data.id);
-    const { id: existingId, ...baseFields } = data;
+    const { id: existingId, ...rawFields } = data;
+    const seriesId =
+      repeatPattern !== 'none'
+        ? rawFields.seriesId || `ser-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+        : rawFields.seriesId;
+    const baseFields = seriesId ? { ...rawFields, seriesId } : rawFields;
     const extraBlocks: TimeBlock[] = [];
 
     if (repeatPattern === 'weekdays') {
@@ -669,6 +674,7 @@ export default function App() {
       endTime: copyEnd,
       completed: false,
       subtasks: cloneSubtasksForCopy(data.subtasks),
+      seriesId: undefined,
     };
 
     setBlocks((prev) => [...prev, duplicated]);
@@ -677,20 +683,60 @@ export default function App() {
     setToast({ message: `Bloque duplicado (${copyStart} – ${copyEnd})` });
   };
 
+  const getMatchingSeriesBlocks = useCallback(
+    (target: TimeBlock, allBlocks: TimeBlock[]): TimeBlock[] => {
+      if (target.seriesId) {
+        const bySeries = allBlocks.filter((b) => b.seriesId === target.seriesId);
+        if (bySeries.length > 0) return bySeries;
+      }
+      const normalizedTitle = target.title.trim().toLowerCase();
+      const bySignature = allBlocks.filter(
+        (b) =>
+          b.id === target.id ||
+          (b.title.trim().toLowerCase() === normalizedTitle &&
+            b.startTime === target.startTime &&
+            b.endTime === target.endTime &&
+            b.category === target.category)
+      );
+      return bySignature.length > 0 ? bySignature : [target];
+    },
+    []
+  );
+
   const handleDeleteBlock = (id: string) => {
     const target = blocksRef.current.find((b) => b.id === id);
     setBlocks((prev) => prev.filter((b) => b.id !== id));
     setSelectedBlockId((prev) => (prev === id ? null : prev));
     setModalState((prev) => ({ ...prev, isOpen: false }));
     if (target) {
-      setToast({ message: `Eliminado: ${target.title}`, undoBlock: target });
+      setToast({ message: `Eliminado: ${target.title}`, undoBlocks: [target] });
     }
   };
 
+  const handleDeleteSeries = (id: string) => {
+    const target = blocksRef.current.find((b) => b.id === id);
+    if (!target) return;
+    const matched = getMatchingSeriesBlocks(target, blocksRef.current);
+    const matchedIds = new Set(matched.map((b) => b.id));
+    setBlocks((prev) => prev.filter((b) => !matchedIds.has(b.id)));
+    setSelectedBlockId((prev) => (prev && matchedIds.has(prev) ? null : prev));
+    setModalState((prev) => ({ ...prev, isOpen: false }));
+    setToast({
+      message:
+        matched.length > 1
+          ? `Eliminados ${matched.length} bloques: ${target.title}`
+          : `Eliminado: ${target.title}`,
+      undoBlocks: matched,
+    });
+  };
+
   const handleUndoDelete = () => {
-    if (!toast?.undoBlock) return;
-    const restored = toast.undoBlock;
-    setBlocks((prev) => [...prev, restored]);
+    if (!toast?.undoBlocks || toast.undoBlocks.length === 0) return;
+    const restored = toast.undoBlocks;
+    setBlocks((prev) => {
+      const existingIds = new Set(prev.map((b) => b.id));
+      return [...prev, ...restored.filter((b) => !existingIds.has(b.id))];
+    });
     setToast(null);
   };
 
@@ -1131,12 +1177,16 @@ export default function App() {
       <BlockInfoModal
         block={selectedBlock}
         weekDays={weekDays}
+        matchingSeriesCount={
+          selectedBlock ? getMatchingSeriesBlocks(selectedBlock, blocks).length : 0
+        }
         onClose={() => setSelectedBlockId(null)}
         onEdit={openEditModal}
         onToggleComplete={handleToggleComplete}
         onToggleSubtask={handleToggleSubtask}
         onDuplicate={handleDuplicateBlock}
         onDelete={handleDeleteBlock}
+        onDeleteSeries={handleDeleteSeries}
         onRequestPhotos={handleRequestPhotos}
         onAddPhotosToBlock={handleAddPhotosToBlock}
         onRemovePhotoFromBlock={handleRemovePhotoFromBlock}
@@ -1148,9 +1198,15 @@ export default function App() {
         mode={modalState.mode}
         initialBlock={modalState.draft}
         weekDays={weekDays}
+        matchingSeriesCount={
+          modalState.isOpen && modalState.mode === 'edit' && modalState.draft.id
+            ? getMatchingSeriesBlocks(modalState.draft as TimeBlock, blocks).length
+            : 1
+        }
         onClose={() => setModalState((prev) => ({ ...prev, isOpen: false }))}
         onSave={handleSaveBlock}
         onDelete={handleDeleteBlock}
+        onDeleteSeries={handleDeleteSeries}
         onDuplicate={handleDuplicateBlock}
         onRequestPhotos={handleRequestPhotos}
       />
@@ -1279,7 +1335,7 @@ export default function App() {
           className="fixed bottom-5 right-5 z-40 flex items-center gap-3 px-4 py-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-inverse-surface dark:bg-dark-surface-container-high text-light-inverse-on-surface dark:text-dark-on-surface shadow-lg"
         >
           <span className="font-body text-body-sm">{toast.message}</span>
-          {toast.undoBlock && (
+          {toast.undoBlocks && toast.undoBlocks.length > 0 && (
             <button
               type="button"
               onClick={handleUndoDelete}

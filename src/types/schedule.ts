@@ -53,6 +53,7 @@ export interface TimeBlock {
   location?: string;
   subtasks?: SubtaskItem[];
   photos?: BlockPhoto[];
+  seriesId?: string;
 }
 
 export interface AppNotification {
