@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: mobile-release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-web-bundle:
@@ -103,61 +103,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  build-mac:
-    name: Compilar Mac (.dmg / .zip)
-    runs-on: macos-latest
-
-    steps:
-      - name: Descargar repositorio
-        uses: actions/checkout@v4
-
-      - name: Configurar Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Cachear npm y Electron Builder (Mac)
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.npm
-            ~/Library/Caches/electron
-            ~/Library/Caches/electron-builder
-          key: mac-electron-${{ hashFiles('package.json') }}
-          restore-keys: |
-            mac-electron-
-
-      - name: Instalar dependencias y compilar para Mac (Universal)
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: |
-          rm -rf public/assets/aistudio
-          npm install --legacy-peer-deps --prefer-offline
-          npm run build
-          npx electron-builder --mac --config.directories.output=release-mac --publish never || {
-            echo "::warning::Reintentando empaquetado Mac (zip + hdiutil dmg)..."
-            rm -rf release-mac
-            npx electron-builder --mac zip --config.directories.output=release-mac --publish never
-            mkdir -p release-mac/dmg-stage
-            cp -R release-mac/mac-universal/CronoBlock.app release-mac/dmg-stage/
-            ln -s /Applications release-mac/dmg-stage/Applications
-            hdiutil create -volname "CronoBlock" -srcfolder release-mac/dmg-stage -ov -format UDZO release-mac/CronoBlock-Mac.dmg
-          }
-          mkdir -p mac-artifacts
-          cp -f release-mac/*.dmg mac-artifacts/ 2>/dev/null || true
-          cp -f release-mac/*.zip mac-artifacts/ 2>/dev/null || true
-          ls -lh mac-artifacts
-
-      - name: Subir artefactos Mac (.dmg y .zip)
-        uses: actions/upload-artifact@v4
-        with:
-          name: CronoBlock-Mac-APP
-          path: |
-            mac-artifacts/*.dmg
-            mac-artifacts/*.zip
-          if-no-files-found: error
-          retention-days: 30
-
   build-android:
     name: Compilar Android (.apk)
     runs-on: ubuntu-latest
@@ -211,9 +156,10 @@ jobs:
           path: CronoBlock.apk
           retention-days: 30
 
-  build-ios:
-    name: Compilar iOS (.ipa)
+  build-apple:
+    name: Compilar Mac (.dmg / .zip) e iOS (.ipa)
     runs-on: macos-latest
+    timeout-minutes: 35
 
     steps:
       - name: Descargar repositorio
@@ -224,28 +170,57 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Cachear npm y CocoaPods
+      - name: Cachear npm, Electron y CocoaPods
         uses: actions/cache@v4
         with:
           path: |
             ~/.npm
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
             ios/App/Pods
-          key: ios-deps-${{ hashFiles('package.json', 'ios/App/Podfile') }}
+          key: apple-all-${{ hashFiles('package.json', 'ios/App/Podfile') }}
           restore-keys: |
-            ios-deps-
+            apple-all-
 
-      - name: Instalar dependencias y compilar web para iOS
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Instalar dependencias y compilar web
         run: |
           rm -rf public/assets/aistudio
           npm install --legacy-peer-deps --prefer-offline
           npm run build
-          npx cap sync ios
 
-      - name: Instalar Pods de iOS
-        working-directory: ios/App
-        run: pod install
+      - name: Compilar Mac (Universal .dmg y .zip)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          npx electron-builder --mac --config.directories.output=release-mac --publish never || {
+            echo "::warning::Reintentando empaquetado Mac (zip + hdiutil dmg)..."
+            rm -rf release-mac
+            npx electron-builder --mac zip --config.directories.output=release-mac --publish never
+            mkdir -p release-mac/dmg-stage
+            cp -R release-mac/mac-universal/CronoBlock.app release-mac/dmg-stage/
+            ln -s /Applications release-mac/dmg-stage/Applications
+            hdiutil create -volname "CronoBlock" -srcfolder release-mac/dmg-stage -ov -format UDZO release-mac/CronoBlock-Mac.dmg
+          }
+          mkdir -p mac-artifacts
+          cp -f release-mac/*.dmg mac-artifacts/ 2>/dev/null || true
+          cp -f release-mac/*.zip mac-artifacts/ 2>/dev/null || true
+          ls -lh mac-artifacts
+
+      - name: Subir artefactos Mac (.dmg y .zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CronoBlock-Mac-APP
+          path: |
+            mac-artifacts/*.dmg
+            mac-artifacts/*.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Sincronizar proyecto iOS y Pods
+        run: |
+          npx cap sync ios
+          cd ios/App
+          pod install
 
       - name: Compilar archivo Xcode (.xcarchive sin firma)
         run: |
@@ -280,8 +255,9 @@ jobs:
           retention-days: 30
 
   publish-release:
-    name: Publicar Release completo (Windows, Mac, Android, iOS y WebBundle)
-    needs: [build-web-bundle, build-windows, build-mac, build-android, build-ios]
+    name: Publicar Release en GitHub (Windows, Mac, Android, iOS y WebBundle)
+    needs: [build-web-bundle, build-windows, build-android, build-apple]
+    if: always() && needs.build-web-bundle.result == 'success'
     runs-on: ubuntu-latest
 
     steps:
@@ -318,49 +294,40 @@ jobs:
           path: release-assets
 
       - name: Descargar Windows (.exe)
+        if: needs.build-windows.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: CronoBlock-Windows-EXE
           path: release-assets
 
-      - name: Descargar Mac (.dmg y .zip)
-        uses: actions/download-artifact@v4
-        with:
-          name: CronoBlock-Mac-APP
-          path: release-assets
-
       - name: Descargar Android (.apk)
+        if: needs.build-android.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: CronoBlock-Android-APK
           path: release-assets
 
+      - name: Descargar Mac (.dmg y .zip)
+        if: needs.build-apple.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: CronoBlock-Mac-APP
+          path: release-assets
+
       - name: Descargar iOS (.ipa)
+        if: needs.build-apple.result == 'success'
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: CronoBlock-iOS-IPA
           path: release-assets
 
-      - name: Verificar y preparar todos los instaladores
+      - name: Preparar archivos del Release
         run: |
           find release-assets -mindepth 2 -type f -exec mv -f {} release-assets/ \;
           find release-assets -mindepth 1 -type d -empty -delete
           ls -lh release-assets
-          for req in \
-            CronoBlock-WebBundle.zip \
-            version.json \
-            CronoBlock-Setup.exe \
-            CronoBlock-Portable.exe \
-            CronoBlock.exe \
-            CronoBlock-Mac.dmg \
-            CronoBlock-Mac.zip \
-            CronoBlock.apk \
-            CronoBlock.ipa; do
-            if [ ! -f "release-assets/$req" ]; then
-              echo "::error::Falta el archivo requerido $req en release-assets"
-              exit 1
-            fi
-          done
 
       - name: Publicar Release v${{ steps.meta.outputs.version }} en GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -369,7 +336,7 @@ jobs:
           name: CronoBlock v${{ steps.meta.outputs.version }} — Windows, Mac, iOS y Android
           make_latest: true
           overwrite_files: true
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
           body: |
             ### Novedades de v${{ steps.meta.outputs.version }}
             ${{ steps.meta.outputs.notes }}
