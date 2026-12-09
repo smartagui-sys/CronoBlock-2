@@ -18,10 +18,10 @@ import {
   CATEGORY_LIST,
   WeekDayInfo,
   formatDuration,
-  getTimeOptions,
   minutesToTime,
   timeToMinutes,
 } from '../utils/timeUtils';
+import { NumericTimeInput } from './NumericTimeInput';
 import { REMINDER_OPTIONS } from '../utils/notificationUtils';
 import { BLOCK_ICON_OPTIONS, BlockIcon } from './BlockIcon';
 
@@ -39,9 +39,6 @@ interface BlockModalProps {
   onDuplicate?: (blockData: Omit<TimeBlock, 'id'>) => void;
   onRequestPhotos?: (onPicked: (added: BlockPhoto[]) => void) => void;
 }
-
-const START_TIME_OPTIONS = getTimeOptions(6, 22, true, 15);
-const END_TIME_OPTIONS = getTimeOptions(6, 23, true, 15).filter((t) => t !== '06:00');
 
 const STYLE_OPTIONS: { id: BlockVisualStyle; label: string }[] = [
   { id: 'tinted', label: 'Suave' },
@@ -139,7 +136,7 @@ export const BlockModal: React.FC<BlockModalProps> = ({
     const startMins = timeToMinutes(newStart);
     const endMins = timeToMinutes(endTime);
     if (endMins <= startMins) {
-      const nextEnd = minutesToTime(Math.min(23 * 60 + 30, startMins + 60));
+      const nextEnd = minutesToTime(Math.min(23 * 60 + 59, startMins + 60));
       setEndTime(nextEnd);
     }
   };
@@ -306,50 +303,28 @@ export const BlockModal: React.FC<BlockModalProps> = ({
               </label>
             </div>
 
-            {/* Start & End Time (15-min precision) */}
+            {/* Start & End Time (free 24h numeric entry) */}
             <div className="grid grid-cols-2 gap-gutter-sm">
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                  Hora de inicio
-                </span>
-                <select
-                  id="field-start"
-                  value={startTime}
-                  onChange={(e) => handleStartChange(e.target.value)}
-                  className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
-                >
-                  {START_TIME_OPTIONS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <NumericTimeInput
+                id="field-start"
+                label="Hora de inicio"
+                value={startTime}
+                onChange={handleStartChange}
+              />
 
-              <label className="flex flex-col gap-gutter-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    Hora de fin
-                  </span>
-                  {timeToMinutes(endTime) > timeToMinutes(startTime) && (
+              <NumericTimeInput
+                id="field-end"
+                label="Hora de fin"
+                value={endTime}
+                onChange={handleEndChange}
+                rightHint={
+                  timeToMinutes(endTime) > timeToMinutes(startTime) ? (
                     <span className="font-mono text-[11px] tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
                       {durationText}
                     </span>
-                  )}
-                </div>
-                <select
-                  id="field-end"
-                  value={endTime}
-                  onChange={(e) => handleEndChange(e.target.value)}
-                  className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
-                >
-                  {END_TIME_OPTIONS.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  ) : undefined
+                }
+              />
             </div>
 
             {/* Category Selector */}

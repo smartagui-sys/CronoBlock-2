@@ -67,7 +67,22 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
   }, []);
 
   const gridRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const justResizedRef = useRef(false);
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    let targetHour = 6;
+    for (const blk of blocks) {
+      const startHour = Math.floor(timeToMinutes(blk.startTime) / 60);
+      if (startHour < targetHour) {
+        targetHour = Math.max(0, startHour - 1);
+      }
+    }
+    el.scrollTop = targetHour * 2 * SLOT_HEIGHT_PX;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const hoursList = useMemo(
     () => Array.from({ length: TOTAL_HOURS }, (_, idx) => GRID_START_HOUR + idx),
@@ -126,8 +141,8 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
       const deltaY = moveEvt.clientY - startY;
       const deltaSteps = Math.round(deltaY / snapPx);
       const nextEnd = Math.max(
-        startMins + snapMins,
-        Math.min(GRID_END_MINUTES - 30, initialEndMins + deltaSteps * snapMins)
+        startMins + 5,
+        Math.min(23 * 60 + 59, initialEndMins + deltaSteps * snapMins)
       );
       latestEnd = nextEnd;
       setResizingState({ id: block.id, previewEndMinutes: nextEnd });
@@ -158,7 +173,10 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
     ((currentTimeMinutes - GRID_START_MINUTES) / SLOT_MINUTES) * SLOT_HEIGHT_PX;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-auto bg-light-surface dark:bg-dark-surface">
+    <div
+      ref={scrollContainerRef}
+      className="flex-1 flex flex-col min-h-0 overflow-auto bg-light-surface dark:bg-dark-surface"
+    >
       <div className="min-w-[780px] flex flex-col flex-1">
         {/* Sticky Day Columns Header */}
         <div className="sticky top-0 z-20 flex border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low">
@@ -285,7 +303,7 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
                           duration: number;
                         };
                         const clampedStart = Math.min(
-                          GRID_END_MINUTES - duration,
+                          23 * 60 + 59 - duration,
                           Math.max(GRID_START_MINUTES, targetStartMins)
                         );
                         onMoveBlock(
@@ -305,7 +323,7 @@ export const WeekGrid: React.FC<WeekGridProps> = ({
                       try {
                         const tpl = JSON.parse(tplPayload) as BlockTemplate;
                         const clampedStart = Math.min(
-                          GRID_END_MINUTES - tpl.durationMinutes,
+                          23 * 60 + 59 - tpl.durationMinutes,
                           Math.max(GRID_START_MINUTES, targetStartMins)
                         );
                         onDropTemplate(tpl, day.dayIndex, minutesToTime(clampedStart));

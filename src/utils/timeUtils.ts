@@ -1,6 +1,6 @@
 import { CategoryId, CategoryMeta, PositionedBlock, PriorityLevel, TimeBlock } from '../types/schedule';
 
-export const GRID_START_HOUR = 6;
+export const GRID_START_HOUR = 0;
 export const GRID_END_HOUR = 23;
 export const SLOT_MINUTES = 30;
 export const SLOT_HEIGHT_PX = 32; // 64px per hour, comfortable density
@@ -214,12 +214,15 @@ export function getMonthTitle(year: number, monthIndex: number): string {
 }
 
 export function timeToMinutes(time: string): number {
-  const [h, m] = time.split(':').map(Number);
-  return h * 60 + m;
+  const [hRaw, mRaw] = time.split(':');
+  const h = Number(hRaw);
+  const m = Number(mRaw);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 0;
+  return Math.max(0, Math.min(23 * 60 + 59, h * 60 + m));
 }
 
 export function minutesToTime(totalMinutes: number): string {
-  const clamped = Math.max(GRID_START_HOUR * 60, Math.min(GRID_END_HOUR * 60 + 30, totalMinutes));
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
   const h = Math.floor(clamped / 60);
   const m = clamped % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

@@ -527,7 +527,7 @@ export default function App() {
     (dayIndex = 1, startTime = '09:00', template?: BlockTemplate) => {
       const startMins = timeToMinutes(startTime);
       const duration = template ? template.durationMinutes : 60;
-      const endMins = Math.min(23 * 60 + 30, startMins + duration);
+      const endMins = Math.min(23 * 60 + 59, startMins + duration);
 
       setModalState({
         isOpen: true,
@@ -656,7 +656,7 @@ export default function App() {
     const endMins = timeToMinutes(data.endTime);
     const duration = Math.max(15, endMins - startMins);
     const shiftedStartMins = startMins + 30;
-    const fitsShifted = shiftedStartMins + duration <= 23 * 60 + 30;
+    const fitsShifted = shiftedStartMins + duration <= 23 * 60 + 59;
 
     const copyStart = fitsShifted ? minutesToTime(shiftedStartMins) : data.startTime;
     const copyEnd = fitsShifted ? minutesToTime(shiftedStartMins + duration) : data.endTime;
@@ -776,7 +776,7 @@ export default function App() {
   ) => {
     const startMins = timeToMinutes(startTime);
     const endTime = minutesToTime(
-      Math.min(23 * 60 + 30, startMins + template.durationMinutes)
+      Math.min(23 * 60 + 59, startMins + template.durationMinutes)
     );
     const newBlock: TimeBlock = {
       id: `blk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
