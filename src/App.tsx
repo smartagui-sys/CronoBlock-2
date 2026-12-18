@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Check, ChevronLeft, ChevronRight, Clock, Search, X } from 'lucide-react';
+import { Bell, Check, ChevronLeft, ChevronRight, Clock, Copy, Search, X } from 'lucide-react';
 import { INITIAL_BLOCKS } from './data/initialBlocks';
 import {
   AppNotification,
@@ -49,6 +49,7 @@ import { BlockModal } from './components/BlockModal';
 import { BlockInfoModal } from './components/BlockInfoModal';
 import { LocalPhotosModal } from './components/LocalPhotosModal';
 import { WeekPickerPopover } from './components/WeekPickerPopover';
+import { DuplicateWeekModal } from './components/DuplicateWeekModal';
 import {
   CustomThemePreferences,
   DEFAULT_THEME_PREFERENCES,
@@ -78,6 +79,7 @@ interface ModalState {
 interface ToastState {
   message: string;
   undoBlocks?: TimeBlock[];
+  onUndo?: () => void;
 }
 
 interface ActiveReminder {
@@ -273,6 +275,7 @@ export default function App() {
 
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
+  const [isDuplicateWeekOpen, setIsDuplicateWeekOpen] = useState(false);
   const photoPickerCallbackRef = useRef<((added: BlockPhoto[]) => void) | null>(null);
 
   const blocksRef = useRef<TimeBlock[]>(blocks);
@@ -730,7 +733,87 @@ export default function App() {
     });
   };
 
+  const handleDuplicateWeek = ({
+    targetWeekStart,
+    replaceExisting,
+    resetCompleted,
+    navigateToTarget,
+  }: {
+    targetWeekStart: string;
+    replaceExisting: boolean;
+    resetCompleted: boolean;
+    navigateToTarget: boolean;
+  }) => {
+    const sourceList = blocksRef.current.filter((b) => b.weekStart === weekStart);
+    if (sourceList.length === 0 || targetWeekStart === weekStart) {
+      setIsDuplicateWeekOpen(false);
+      return;
+    }
+
+    const previousSnapshot = blocksRef.current;
+    const previousWeekStart = weekStart;
+    const stamp = Date.now();
+    const seriesRemap = new Map<string, string>();
+
+    const duplicatedBlocks: TimeBlock[] = sourceList.map((blk, idx) => {
+      let nextSeriesId: string | undefined;
+      if (blk.seriesId) {
+        if (!seriesRemap.has(blk.seriesId)) {
+          seriesRemap.set(
+            blk.seriesId,
+            `ser-${stamp}-${seriesRemap.size}-${Math.random().toString(36).slice(2, 5)}`
+          );
+        }
+        nextSeriesId = seriesRemap.get(blk.seriesId);
+      }
+
+      return {
+        ...blk,
+        id: `blk-${stamp}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+        weekStart: targetWeekStart,
+        completed: resetCompleted ? false : blk.completed,
+        subtasks: blk.subtasks
+          ? blk.subtasks.map((s, sIdx) => ({
+              ...s,
+              id: `sub-${stamp}-${idx}-${sIdx}-${Math.random().toString(36).slice(2, 5)}`,
+              done: resetCompleted ? false : s.done,
+            }))
+          : undefined,
+        photos: blk.photos ? blk.photos.map((p) => ({ ...p })) : undefined,
+        seriesId: nextSeriesId,
+      };
+    });
+
+    setBlocks((prev) => {
+      const base = replaceExisting
+        ? prev.filter((b) => b.weekStart !== targetWeekStart)
+        : prev;
+      return [...base, ...duplicatedBlocks];
+    });
+
+    setIsDuplicateWeekOpen(false);
+    if (navigateToTarget) {
+      setWeekStart(targetWeekStart);
+    }
+
+    const targetRange = formatWeekRangeLabel(targetWeekStart);
+    setToast({
+      message: `${duplicatedBlocks.length} ${
+        duplicatedBlocks.length === 1 ? 'bloque duplicado' : 'bloques duplicados'
+      } en ${targetRange}`,
+      onUndo: () => {
+        setBlocks(previousSnapshot);
+        setWeekStart(previousWeekStart);
+      },
+    });
+  };
+
   const handleUndoDelete = () => {
+    if (toast?.onUndo) {
+      toast.onUndo();
+      setToast(null);
+      return;
+    }
     if (!toast?.undoBlocks || toast.undoBlocks.length === 0) return;
     const restored = toast.undoBlocks;
     setBlocks((prev) => {
@@ -1046,6 +1129,22 @@ export default function App() {
                 <span className="hidden sm:inline font-mono text-mono-sm tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                   · {formatHoursNumeric(totalWeekMinutes)} planificadas
                 </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (weekBlocks.length === 0) {
+                      setToast({ message: 'Esta semana no tiene bloques para duplicar.' });
+                      return;
+                    }
+                    setIsDuplicateWeekOpen(true);
+                  }}
+                  title="Duplicar toda esta semana en otra semana"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-100 font-label text-label-md whitespace-nowrap shrink-0"
+                >
+                  <Copy className="w-3.5 h-3.5 text-light-primary dark:text-dark-primary shrink-0" />
+                  <span className="hidden md:inline">Duplicar semana</span>
+                  <span className="md:hidden">Duplicar</span>
+                </button>
               </div>
             </div>
 
@@ -1223,6 +1322,16 @@ export default function App() {
         }}
       />
 
+      {/* Duplicate Whole Week Modal */}
+      <DuplicateWeekModal
+        isOpen={isDuplicateWeekOpen}
+        sourceWeekStart={weekStart}
+        sourceBlocks={weekBlocks}
+        allBlocks={blocks}
+        onClose={() => setIsDuplicateWeekOpen(false)}
+        onConfirm={handleDuplicateWeek}
+      />
+
       {/* Active In-App Reminder Notification Card */}
       {activeReminder && (
         <aside
@@ -1335,7 +1444,7 @@ export default function App() {
           className="fixed bottom-5 right-5 z-40 flex items-center gap-3 px-4 py-2.5 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-inverse-surface dark:bg-dark-surface-container-high text-light-inverse-on-surface dark:text-dark-on-surface shadow-lg"
         >
           <span className="font-body text-body-sm">{toast.message}</span>
-          {toast.undoBlocks && toast.undoBlocks.length > 0 && (
+          {(toast.onUndo || (toast.undoBlocks && toast.undoBlocks.length > 0)) && (
             <button
               type="button"
               onClick={handleUndoDelete}
