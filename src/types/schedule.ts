@@ -19,7 +19,12 @@ export type BlockIconId =
   | 'music'
   | 'flame';
 
-export type RepeatPattern = 'none' | 'weekdays' | 'daily' | 'weekly';
+export type RepeatPattern = 'none' | 'weekdays' | 'daily' | 'weekly' | 'custom';
+
+export interface RepeatConfig {
+  daysOfWeek: number[]; // 0 (Lun) .. 6 (Dom)
+  repeatWeeks: number; // 1 = solo esta semana
+}
 
 export interface SubtaskItem {
   id: string;

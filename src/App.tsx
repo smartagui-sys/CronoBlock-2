@@ -8,7 +8,7 @@ import {
   CategoryId,
   PriorityLevel,
   ReminderLeadMinutes,
-  RepeatPattern,
+  RepeatConfig,
   SubtaskItem,
   TimeBlock,
   ViewMode,
@@ -586,45 +586,30 @@ export default function App() {
 
   const handleSaveBlock = (
     data: Omit<TimeBlock, 'id'> & { id?: string },
-    repeatPattern: RepeatPattern
+    repeatConfig: RepeatConfig
   ) => {
     const isEdit = modalState.mode === 'edit' && Boolean(data.id);
     const { id: existingId, ...rawFields } = data;
-    const seriesId =
-      repeatPattern !== 'none'
-        ? rawFields.seriesId || `ser-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-        : rawFields.seriesId;
+    const sortedDays = Array.from(new Set(repeatConfig.daysOfWeek)).sort((a, b) => a - b);
+    const effectiveDays = sortedDays.length > 0 ? sortedDays : [data.dayIndex];
+    const totalWeeks = Math.max(1, repeatConfig.repeatWeeks);
+    const hasRepetitions = effectiveDays.length > 1 || totalWeeks > 1;
+
+    const seriesId = hasRepetitions
+      ? rawFields.seriesId || `ser-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+      : rawFields.seriesId;
     const baseFields = seriesId ? { ...rawFields, seriesId } : rawFields;
     const extraBlocks: TimeBlock[] = [];
 
-    if (repeatPattern === 'weekdays') {
-      for (let d = 0; d <= 4; d++) {
-        if (d === data.dayIndex) continue;
+    for (let w = 0; w < totalWeeks; w++) {
+      const targetWeekStart = w === 0 ? data.weekStart : addDays(data.weekStart, w * 7);
+      for (const d of effectiveDays) {
+        if (w === 0 && d === data.dayIndex) continue;
         extraBlocks.push({
           ...baseFields,
-          id: makeBlockId(`-d${d}`),
+          id: makeBlockId(`-w${w}-d${d}`),
+          weekStart: targetWeekStart,
           dayIndex: d,
-          completed: false,
-          subtasks: cloneSubtasksForCopy(data.subtasks),
-        });
-      }
-    } else if (repeatPattern === 'daily') {
-      for (let d = 0; d <= 6; d++) {
-        if (d === data.dayIndex) continue;
-        extraBlocks.push({
-          ...baseFields,
-          id: makeBlockId(`-d${d}`),
-          dayIndex: d,
-          completed: false,
-          subtasks: cloneSubtasksForCopy(data.subtasks),
-        });
-      }
-    } else if (repeatPattern === 'weekly') {
-      for (let w = 1; w <= 3; w++) {
-        extraBlocks.push({
-          ...baseFields,
-          id: makeBlockId(`-w${w}`),
-          weekStart: addDays(data.weekStart, w * 7),
           completed: false,
           subtasks: cloneSubtasksForCopy(data.subtasks),
         });

@@ -1,7 +1,7 @@
 {
-  "version": "1.3.25",
-  "versionCode": 28,
+  "version": "1.3.26",
+  "versionCode": 29,
   "releasedAt": "2026-12-18",
   "bundleAsset": "CronoBlock-WebBundle.zip",
-  "notes": "Duplicar semana completa eligiendo cualquier semana destino, con opción de combinar o reemplazar bloques existentes."
+  "notes": "Selector flexible para repetir bloques en cualquier día de la semana (Lun a Dom) y elegir cuántas semanas repetir."
 }

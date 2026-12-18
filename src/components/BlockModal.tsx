@@ -7,7 +7,7 @@ import {
   CategoryId,
   PriorityLevel,
   ReminderLeadMinutes,
-  RepeatPattern,
+  RepeatConfig,
   SubtaskItem,
   TimeBlock,
 } from '../types/schedule';
@@ -34,7 +34,7 @@ interface BlockModalProps {
   onClose: () => void;
   onSave: (
     blockData: Omit<TimeBlock, 'id'> & { id?: string },
-    repeatPattern: RepeatPattern
+    repeatConfig: RepeatConfig
   ) => void;
   onDelete?: (id: string) => void;
   onDeleteSeries?: (id: string) => void;
@@ -48,11 +48,22 @@ const STYLE_OPTIONS: { id: BlockVisualStyle; label: string }[] = [
   { id: 'outline', label: 'Contorno' },
 ];
 
-const REPEAT_OPTIONS: { id: RepeatPattern; label: string }[] = [
-  { id: 'none', label: 'Solo este día' },
-  { id: 'weekdays', label: 'Lunes a Viernes' },
-  { id: 'daily', label: 'Todos los días' },
-  { id: 'weekly', label: 'Cada semana (4 sem.)' },
+const WEEKDAY_SHORT_OPTIONS = [
+  { dayIndex: 0, label: 'Lun', full: 'Lunes' },
+  { dayIndex: 1, label: 'Mar', full: 'Martes' },
+  { dayIndex: 2, label: 'Mié', full: 'Miércoles' },
+  { dayIndex: 3, label: 'Jue', full: 'Jueves' },
+  { dayIndex: 4, label: 'Vie', full: 'Viernes' },
+  { dayIndex: 5, label: 'Sáb', full: 'Sábado' },
+  { dayIndex: 6, label: 'Dom', full: 'Domingo' },
+];
+
+const REPEAT_WEEKS_OPTIONS = [
+  { value: 1, label: 'Esta sem.' },
+  { value: 2, label: '2 sem.' },
+  { value: 4, label: '4 sem.' },
+  { value: 8, label: '8 sem.' },
+  { value: 12, label: '12 sem.' },
 ];
 
 export const BlockModal: React.FC<BlockModalProps> = ({
@@ -88,7 +99,8 @@ export const BlockModal: React.FC<BlockModalProps> = ({
   const [subtasks, setSubtasks] = useState<SubtaskItem[]>(initialBlock.subtasks ?? []);
   const [newSubtaskText, setNewSubtaskText] = useState('');
   const [photos, setPhotos] = useState<BlockPhoto[]>(initialBlock.photos ?? []);
-  const [repeatPattern, setRepeatPattern] = useState<RepeatPattern>('none');
+  const [repeatDays, setRepeatDays] = useState<number[]>([initialBlock.dayIndex]);
+  const [repeatWeeks, setRepeatWeeks] = useState<number>(1);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -112,7 +124,8 @@ export const BlockModal: React.FC<BlockModalProps> = ({
       setSubtasks(initialBlock.subtasks ?? []);
       setNewSubtaskText('');
       setPhotos(initialBlock.photos ?? []);
-      setRepeatPattern('none');
+      setRepeatDays([initialBlock.dayIndex]);
+      setRepeatWeeks(1);
       setConfirmingDelete(false);
       setErrorMsg(null);
       setTimeout(() => {
@@ -204,7 +217,16 @@ export const BlockModal: React.FC<BlockModalProps> = ({
       return;
     }
 
-    onSave(buildPayload(), repeatPattern);
+    const sortedDays = Array.from(new Set(repeatDays)).sort((a, b) => a - b);
+    const effectiveDays = sortedDays.length > 0 ? sortedDays : [dayIndex];
+    const primaryDay = effectiveDays.includes(dayIndex) ? dayIndex : effectiveDays[0];
+    const payload = buildPayload();
+    payload.dayIndex = primaryDay;
+
+    onSave(payload, {
+      daysOfWeek: effectiveDays,
+      repeatWeeks: Math.max(1, repeatWeeks),
+    });
   };
 
   const durationText = formatDuration(startTime, endTime);
@@ -282,7 +304,17 @@ export const BlockModal: React.FC<BlockModalProps> = ({
                 <select
                   id="field-day"
                   value={dayIndex}
-                  onChange={(e) => setDayIndex(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextDay = Number(e.target.value);
+                    setDayIndex(nextDay);
+                    setRepeatDays((prev) =>
+                      prev.length <= 1
+                        ? [nextDay]
+                        : prev.includes(nextDay)
+                        ? prev
+                        : [...prev, nextDay].sort((a, b) => a - b)
+                    );
+                  }}
                   className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
                 >
                   {weekDays.map((day) => (
@@ -362,46 +394,171 @@ export const BlockModal: React.FC<BlockModalProps> = ({
               </div>
             </div>
 
-            {/* Reminder & Repeat */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center gap-1.5">
-                  <Bell className="w-3.5 h-3.5" />
-                  <span>Recordatorio</span>
-                </span>
-                <select
-                  id="field-reminder"
-                  value={reminderMinutes}
-                  onChange={(e) => setReminderMinutes(Number(e.target.value) as ReminderLeadMinutes)}
-                  className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
-                >
-                  {REMINDER_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            {/* Reminder */}
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center gap-1.5">
+                <Bell className="w-3.5 h-3.5" />
+                <span>Recordatorio</span>
+              </span>
+              <select
+                id="field-reminder"
+                value={reminderMinutes}
+                onChange={(e) => setReminderMinutes(Number(e.target.value) as ReminderLeadMinutes)}
+                className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
+              >
+                {REMINDER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center gap-1.5">
-                  <Repeat className="w-3.5 h-3.5" />
-                  <span>{mode === 'create' ? 'Repetir' : 'Aplicar repetición'}</span>
-                </span>
-                <select
-                  id="field-repeat"
-                  value={repeatPattern}
-                  onChange={(e) => setRepeatPattern(e.target.value as RepeatPattern)}
-                  className="w-full rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-3 py-2 font-body text-body-md text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-light-primary dark:focus:border-dark-primary focus:ring-1 focus:ring-light-primary dark:focus:ring-dark-primary"
-                >
-                  {REPEAT_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+            {/* Flexible Weekday & Multi-Week Repeat Selector */}
+            {(() => {
+              const sortedDays = Array.from(new Set(repeatDays)).sort((a, b) => a - b);
+              const totalCopies = sortedDays.length * repeatWeeks;
+              const extraCount = Math.max(0, totalCopies - 1);
+              const isWeekdays =
+                sortedDays.length === 5 &&
+                [0, 1, 2, 3, 4].every((d) => sortedDays.includes(d));
+              const isDaily = sortedDays.length === 7;
+              const isWeekend =
+                sortedDays.length === 2 &&
+                sortedDays.includes(5) &&
+                sortedDays.includes(6);
+              const isOnlyThisDay = sortedDays.length === 1 && repeatWeeks === 1;
+
+              const toggleWeekday = (targetIdx: number) => {
+                setRepeatDays((prev) => {
+                  const exists = prev.includes(targetIdx);
+                  if (exists) {
+                    if (prev.length === 1) return prev; // Keep at least 1 day selected
+                    return prev.filter((d) => d !== targetIdx);
+                  }
+                  return [...prev, targetIdx].sort((a, b) => a - b);
+                });
+              };
+
+              return (
+                <div className="flex flex-col gap-2.5 p-3.5 rounded border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container-low dark:bg-dark-surface-container-low">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant inline-flex items-center gap-1.5">
+                      <Repeat className="w-3.5 h-3.5" />
+                      <span>
+                        {mode === 'create' ? 'Repetir en días' : 'Aplicar repetición en días'}
+                      </span>
+                    </span>
+
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRepeatDays([dayIndex]);
+                          setRepeatWeeks(1);
+                        }}
+                        className={`px-2 py-0.5 rounded-sm border font-label text-[11px] transition-colors ${
+                          isOnlyThisDay
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary/12 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface font-semibold'
+                            : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline dark:hover:border-dark-outline'
+                        }`}
+                      >
+                        Solo este
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRepeatDays([0, 1, 2, 3, 4])}
+                        className={`px-2 py-0.5 rounded-sm border font-label text-[11px] transition-colors ${
+                          isWeekdays
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary/12 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface font-semibold'
+                            : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline dark:hover:border-dark-outline'
+                        }`}
+                      >
+                        L–V
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRepeatDays([5, 6])}
+                        className={`px-2 py-0.5 rounded-sm border font-label text-[11px] transition-colors ${
+                          isWeekend
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary/12 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface font-semibold'
+                            : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline dark:hover:border-dark-outline'
+                        }`}
+                      >
+                        Fin de sem.
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRepeatDays([0, 1, 2, 3, 4, 5, 6])}
+                        className={`px-2 py-0.5 rounded-sm border font-label text-[11px] transition-colors ${
+                          isDaily
+                            ? 'border-light-primary dark:border-dark-primary bg-light-primary/12 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface font-semibold'
+                            : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline dark:hover:border-dark-outline'
+                        }`}
+                      >
+                        Todos
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 7 Individual Weekday Toggles */}
+                  <div className="grid grid-cols-7 gap-1.5" role="group" aria-label="Elegir días de la semana">
+                    {WEEKDAY_SHORT_OPTIONS.map((wd) => {
+                      const active = sortedDays.includes(wd.dayIndex);
+                      return (
+                        <button
+                          key={wd.dayIndex}
+                          type="button"
+                          onClick={() => toggleWeekday(wd.dayIndex)}
+                          aria-pressed={active}
+                          title={wd.full}
+                          className={`h-8 rounded border font-label text-label-md transition-colors duration-100 ${
+                            active
+                              ? 'border-light-primary dark:border-dark-primary bg-light-primary/15 dark:bg-dark-primary/20 text-light-on-surface dark:text-dark-on-surface font-semibold'
+                              : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline dark:hover:border-dark-outline'
+                          }`}
+                        >
+                          {wd.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Week Horizon + Live Summary */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-light-outline-variant/45 dark:border-dark-outline-variant/45">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mr-1">
+                        Duración:
+                      </span>
+                      {REPEAT_WEEKS_OPTIONS.map((opt) => {
+                        const selected = repeatWeeks === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setRepeatWeeks(opt.value)}
+                            aria-pressed={selected}
+                            className={`px-2 py-0.5 rounded-sm border font-mono text-[11px] tabular-nums transition-colors ${
+                              selected
+                                ? 'border-light-primary dark:border-dark-primary bg-light-primary/12 dark:bg-dark-primary/15 text-light-on-surface dark:text-dark-on-surface font-semibold'
+                                : 'border-light-outline-variant/60 dark:border-dark-outline-variant/60 text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-light-outline dark:hover:border-dark-outline'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <span className="font-mono text-[11px] tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {extraCount === 0
+                        ? 'Solo 1 día'
+                        : `+${extraCount} ${extraCount === 1 ? 'repetición' : 'repeticiones'}`}
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Visual Personalization Section */}
             <div className="pt-3 border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col gap-3">
